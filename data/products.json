@@ -134,5 +134,55 @@
     "image": "/assets/products/whole-wheat-10-medium-tortillas.jpg",
     "productUrl": "https://casamendosa.ca/products/whole-wheat-10-medium-tortillas",
     "ingredients": "Ingredients: Water, Enriched wheat flour, Corn flour, Wheat gluten*, Canola and modified palm and modified palm kernel oil shortening, Corn meal, Vegetable mono- and diglycerides, Guar gum, Baking soda, Salt, Sodium acid pyrophosphate and/or Calcium acid pyrophosphate, Potassium sorbate, Calcium propionate, Fumaric acid, Sodium stearoyl-2-lactylate, Cellulose gum, Potassium chloride, Annatto, Turmeric, Enzymes. *Order may vary. Contains: Wheat. May contain: Soy, Sesame seeds."
+  },
+  {
+    "handle": "rudolphs-bavarian-market-sourdough-bread",
+    "title": "Rudolph's Bavarian Market Sourdough Bread",
+    "brand": "Rudolph's",
+    "description": "The finest rye breads baked in the age-old Bavarian style",
+    "sku": "MOCK-RD-0001",
+    "skuIsMock": true,
+    "image": "/assets/products/Rudolph's Bavarian Market Sourdough Bread.jpg",
+    "ingredients": "Unbleached wheat flour, water, sour (water, dark rye flour and bacterial Culture), rye flour, honey, vegetable oil (canola), yeast, salt, calcium propionate. May contain: Milk, Sesame Seed"
+  },
+  {
+    "handle": "rudolphs-bavarian-rye-sourdough-bread",
+    "title": "Rudolph's Bavarian Rye Sourdough Bread",
+    "brand": "Rudolph's",
+    "description": "The finest rye breads baked in the age-old Bavarian style",
+    "sku": "MOCK-RD-0002",
+    "skuIsMock": true,
+    "image": "/assets/products/Rudolph's Bavarian Rye Sourdough Bread.jpg",
+    "ingredients": "Unbleached wheat flour, water, sour (water, dark rye flour and bacterial Culture), rye flour, honey, vegetable oil (canola), yeast, salt, calcium propionate. May contain: Milk, Sesame Seed"
+  },
+  {
+    "handle": "rudolphs-dark-caraway-sourdough-bread",
+    "title": "Rudolph's Dark Caraway Sourdough Bread",
+    "brand": "Rudolph's",
+    "description": "The finest rye breads baked in the age-old Bavarian style",
+    "sku": "MOCK-RD-0003",
+    "skuIsMock": true,
+    "image": "/assets/products/Rudolph's Dark Caraway Sourdough Bread.jpg",
+    "ingredients": "Unbleached wheat flour, water, sour (water, dark rye flour and bacterial Culture), rye flour, honey, vegetable oil (canola), yeast, salt, calcium propionate. May contain: Milk, Sesame Seed"
+  },
+  {
+    "handle": "rudolphs-feinbrot-sourdough-bread",
+    "title": "Rudolph's Feinbrot Sourdough Bread",
+    "brand": "Rudolph's",
+    "description": "Old-world breads baked in brick ovens using today?s finest natural ingredients.",
+    "sku": "MOCK-RD-0004",
+    "skuIsMock": true,
+    "image": "/assets/products/Rudolph's Feinbrot Sourdough Bread.jpg",
+    "ingredients": "Unbleached wheat flour, water, sour (water, dark rye flour and bacterial Culture), rye flour, honey, vegetable oil (canola), yeast, salt, calcium propionate. May contain: Milk, Sesame Seed"
+  },
+  {
+    "handle": "rudolphs-five-grain-sourdough-bread",
+    "title": "Rudolph's Five Grain Sourdough Bread",
+    "brand": "Rudolph's",
+    "description": "Old-world breads baked in brick ovens using today?s finest natural ingredients.",
+    "sku": "MOCK-RD-0005",
+    "skuIsMock": true,
+    "image": "/assets/products/Rudolph's Five Grain Sourdough Bread.jpg",
+    "ingredients": "Unbleached wheat flour, water, sour (water, dark rye flour and bacterial Culture), rye flour, honey, vegetable oil (canola), yeast, salt, calcium propionate. May contain: Milk, Sesame Seed"
   }
 ]

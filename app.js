@@ -1,4 +1,4 @@
-// Casa Mendosa Store Locator POC
+// Rudolph's Where to Buy
 // Product data loads on page initialization. Store lookups run only on submit.
 function mountLocator(root, base, L) {
 const productSelect = root.querySelector('#product');
@@ -15,7 +15,7 @@ const markers = new Map();
 let storeMap, markerIcon;
 
 const FSA_PATTERN = /^[A-Z][0-9][A-Z]$/;
-const DEFAULT_HANDLE = 'original-10-large-tortillas';
+const DEFAULT_HANDLE = 'rudolphs-bavarian-market-sourdough-bread';
 let products = [];
 let currentStores = [];
 let requestController = null;
@@ -121,10 +121,17 @@ function ingredientText(value) {
 
 function updateProduct(product) {
     pageTitle.textContent = product.title;
-    description.textContent = product.description || 'Discover Casa Mendosa tortillas, made for meals worth sharing.';
+    description.textContent = product.description || 'Discover our sourdough breads.';
     heroImage.alt = product.title + ' package';
-    heroImage.src = `${base}/assets/products/${product.handle}.png`;
-    root.querySelector('#ingredients').textContent = ingredientText(product.ingredients);
+    heroImage.src = base + product.image;
+    const ingredients = root.querySelector('#ingredients');
+    const [recipe, allergens] = ingredientText(product.ingredients).split('May contain:');
+    ingredients.textContent = recipe;
+    if (allergens) {
+        const label = document.createElement('strong');
+        label.textContent = 'May contain:';
+        ingredients.append(label, allergens);
+    }
     root.querySelector('#nutrition').textContent =
         product.nutritionFacts || product.nutrition || 'Nutrition information unavailable for this product.';
 }
@@ -135,8 +142,9 @@ async function loadProducts() {
         if (!response.ok) throw new Error('Could not load products. Refresh the page.');
         const data = await response.json();
         if (!Array.isArray(data)) throw new Error('The product catalogue response is invalid.');
-        products = data;
-        productSelect.innerHTML = '<option value="">Choose a Casa Mendosa product</option>' +
+        products = data.filter(product => product.brand === "Rudolph's");
+        if (!products.length) throw new Error('No breads are available at the moment.');
+        productSelect.innerHTML = '<option value="">Choose a bread</option>' +
             products.map(product => `<option value="${esc(product.sku)}">${esc(product.title)}</option>`).join('');
         const selected = products.find(product => product.handle === DEFAULT_HANDLE) || products[0];
         if (selected) {
@@ -216,7 +224,7 @@ async function findStores() {
         showResults(data);
     } catch (error) {
         if (error.name !== 'AbortError') {
-            message.textContent = 'The local store lookup is unavailable. Check that the Python server is running.';
+            message.textContent = 'Store search is unavailable. Please try again later.';
             results.innerHTML = '<p class="results-empty">The local store lookup is unavailable.</p>';
         }
     } finally {
@@ -294,6 +302,7 @@ function initialize() {
         return;
     }
 
+    root.querySelector('.kicker').textContent = "RUDOLPH'S \u00b7 OUR BREADS";
     productSelect.addEventListener('change', () => {
         invalidatePreviousSearch();
         const selected = products.find(product => product.sku === productSelect.value);
@@ -333,8 +342,10 @@ initialize();
 
 if (document.currentScript?.hasAttribute('data-shopify-locator')) {
     const leaflet = window.L?.noConflict();
-    if (!customElements.get('casa-store-locator')) {
-        customElements.define('casa-store-locator', class extends HTMLElement {
+    // Keep already-installed Shopify sections working during the rename.
+    for (const tag of ['rudolphs-store-locator', 'casa-store-locator']) {
+        if (customElements.get(tag)) continue;
+        customElements.define(tag, class extends HTMLElement {
             connectedCallback() {
                 if (this.shadowRoot) return;
                 const root = this.attachShadow({ mode: 'open' });

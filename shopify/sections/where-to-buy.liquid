@@ -1,17 +1,17 @@
 {% assign locator_base = 'https://where-to-buy.onrender.com' %}
-<casa-store-locator data-base="{{ locator_base }}">
+<rudolphs-store-locator data-base="{{ locator_base }}">
   <template>
     <link rel="stylesheet" href="{{ locator_base }}/assets/leaflet/leaflet.css">
     <link rel="stylesheet" href="{{ locator_base }}/styles.css">
     <section class="product-layout" aria-labelledby="page-title">
       <div class="product-visual" id="product-visual">
-        <img id="hero-image" src="{{ locator_base }}/assets/products/original-10-large-tortillas.png" alt="Original 10 Large Tortillas package">
+        <img id="hero-image" src="{{ locator_base }}/assets/products/Rudolph%27s%20Bavarian%20Market%20Sourdough%20Bread.jpg" alt="Rudolph's Bavarian Market Sourdough Bread package">
       </div>
 
       <div class="product-details">
-        <p class="kicker">CASA MENDOSA® · OUR PRODUCTS</p>
-        <h1 id="page-title">Find your favourite tortillas</h1>
-        <p class="product-description" id="product-description">Soft Flour Tortillas. Triple Baked. No Artificial Flavours or Colours.</p>
+        <p class="kicker">RUDOLPH'S &middot; OUR BREADS</p>
+        <h1 id="page-title">Rudolph's Bavarian Market Sourdough Bread</h1>
+        <p class="product-description" id="product-description">The finest rye breads baked in the age-old Bavarian style</p>
         <section class="product-info">
           <h2>Ingredients</h2>
           <p id="ingredients">Ingredients unavailable for this product.</p>
@@ -25,7 +25,7 @@
           <h2 id="locator-title">Find in store</h2>
           <div class="search-controls">
             <div>
-              <label for="product">Select a product</label>
+              <label for="product">Select a bread</label>
               <select id="product"><option value="">Loading products&hellip;</option></select>
             </div>
             <div>
@@ -36,7 +36,7 @@
             <button id="search" type="button">Find stores <span aria-hidden="true">&rarr;</span></button>
           </div>
           <p id="location-status" role="status"></p>
-          <p id="message" role="status" aria-live="polite">Select a product and enter your postal code area to get started.</p>
+          <p id="message" role="status" aria-live="polite">Select a bread and enter your postal code area to get started.</p>
           <section class="locator-widget" aria-label="Nearby stores">
             <div class="map-panel">
               <div id="store-map" role="region" aria-label="Nearby store map"></div>
@@ -53,14 +53,14 @@
     </section>
   </template>
   <p>Loading store locator&hellip;</p>
-</casa-store-locator>
+</rudolphs-store-locator>
 <script defer src="{{ locator_base }}/assets/leaflet/leaflet.js"></script>
 <script defer data-shopify-locator src="{{ locator_base }}/app.js"></script>
 {% schema %}
 {
-  "name": "Casa store locator",
+  "name": "Rudolph's Where to Buy",
   "limit": 1,
   "enabled_on": { "templates": ["page"] },
-  "presets": [{ "name": "Casa store locator" }]
+  "presets": [{ "name": "Rudolph's Where to Buy" }]
 }
 {% endschema %}
