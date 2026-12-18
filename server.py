@@ -1,0 +1,171 @@
+from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
+from pathlib import Path
+from contextlib import closing
+import ipaddress
+from urllib.parse import urlparse,parse_qs,quote_plus
+import json,math,re,sqlite3,os
+ROOT=Path(__file__).parent; DB=ROOT/'data'/'locator.sqlite3'
+PRODUCTS=json.loads((ROOT/'data'/'products.json').read_text(encoding='utf-8'))
+FSA_RE=re.compile(r'^[A-Z][0-9][A-Z]$'); RADIUS_KM=25; MAX_RESULTS=10
+def haversine(a,b,c,d):
+    r=6371.0088; p1,p2=math.radians(a),math.radians(c); dp=math.radians(c-a); dl=math.radians(d-b)
+    x=math.sin(dp/2)**2+math.cos(p1)*math.cos(p2)*math.sin(dl/2)**2
+    return 2*r*math.asin(math.sqrt(x))
+def connect_readonly():
+    if not DB.exists(): raise RuntimeError('Local locator database has not been imported.')
+    return sqlite3.connect(f'file:{DB}?mode=ro',uri=True,timeout=5)
+MMDB = ROOT / 'data/geolocation/GeoLite2-City.mmdb'
+BOUNDARIES = ROOT / 'data/imports/lfsa000b21a_e.shp'
+
+
+def suggestion(source, demo=False, *, fsa=None, reason=None):
+    if fsa:
+        if not FSA_RE.fullmatch(fsa):
+            reason = 'invalid_fsa'
+        else:
+            try:
+                with closing(connect_readonly()) as db:
+                    if not db.execute('SELECT 1 FROM fsa_centroids WHERE fsa=?', (fsa,)).fetchone():
+                        reason = 'unsupported_fsa'
+            except (RuntimeError, sqlite3.Error):
+                reason = 'reference_unavailable'
+    result = dict(source=source, is_demo=demo, is_confirmed=False,
+                  status='unavailable' if reason else 'suggested', fsa=None if reason else fsa)
+    if reason:
+        result['reason'] = reason
+    return result
+
+
+def ip_suggestion(remote):
+    configured = os.getenv('LOCATOR_TEST_IP', '').strip()
+
+    def unavailable(reason):
+        return suggestion('ip', bool(configured), reason=reason)
+
+    try:
+        address = ipaddress.ip_address(configured or remote)
+    except ValueError:
+        return unavailable('invalid_ip')
+    if not address.is_global or address.is_multicast or address.is_reserved or address.is_loopback or address.is_private:
+        return unavailable('non_public_ip')
+    if not MMDB.is_file():
+        return unavailable('database_missing')
+    try:
+        from geoip2.database import Reader
+        from geoip2.errors import AddressNotFoundError
+    except ImportError:
+        return unavailable('reader_unavailable')
+    try:
+        with Reader(str(MMDB)) as reader:
+            record = reader.city(str(address))
+        if record.country.iso_code != 'CA':
+            return unavailable('non_canadian')
+        postal = (record.postal.code or '').strip()
+        if not postal:
+            return unavailable('postal_missing')
+        return suggestion('ip', bool(configured), fsa=postal[:3].upper())
+    except AddressNotFoundError:
+        return unavailable('ip_not_found')
+    except Exception:
+        # A corrupt optional database must not interrupt manual searches.
+        return unavailable('database_unreadable')
+
+
+def browser_suggestion(data):
+    if not isinstance(data, dict):
+        return suggestion('browser', reason='invalid_coordinates')
+    lat, lon = data.get('latitude'), data.get('longitude')
+    if not all(type(v) in (int, float) and -limit <= v <= limit
+               for v, limit in [(lat, 90), (lon, 180)]):
+        return suggestion('browser', reason='invalid_coordinates')
+    if not (-142 <= lon <= -51 and 41 <= lat <= 84):
+        return suggestion('browser', reason='outside_coverage')
+    try:
+        import geopandas as gpd
+        from shapely.geometry import Point
+        from pyproj import Transformer
+        # The bundled Statistics Canada boundary file uses NAD83 / Statistics Canada Lambert.
+        x, y = Transformer.from_crs(4326, 3347, always_xy=True).transform(lon, lat)
+        candidates = gpd.read_file(BOUNDARIES, bbox=(x-1, y-1, x+1, y+1))
+        matches = candidates.loc[candidates.contains(Point(x, y)), 'CFSAUID'].unique()
+        if len(matches) == 1:
+            return suggestion('browser', fsa=str(matches[0]).strip().upper())
+        return suggestion('browser', reason='no_unique_boundary')
+    except Exception:
+        return suggestion('browser', reason='boundaries_unavailable')
+
+
+class Handler(SimpleHTTPRequestHandler):
+    def __init__(self,*args,**kwargs): super().__init__(*args,directory=str(ROOT),**kwargs)
+    def json(self,status,data):
+        body=json.dumps(data).encode(); self.send_response(status); self.send_header('Content-Type','application/json; charset=utf-8'); self.send_header('Content-Length',str(len(body))); self.send_header('Cache-Control','no-store'); self.end_headers(); self.wfile.write(body)
+    def log_message(self, *args):
+        # SimpleHTTPRequestHandler otherwise logs the client IP and full URL.
+        pass
+
+    def send_head(self):
+        # Only serve the POC frontend, never the database, imports or directory indexes.
+        target = Path(self.translate_path(self.path)).resolve()
+        if not (target.parent == ROOT and target.name in {'index.html', 'styles.css', 'app.js', 'test-map.html'}
+                or target.is_relative_to(ROOT / 'assets') and target.is_file()):
+            return self.send_error(404)
+        return super().send_head()
+
+    def do_POST(self):
+        if urlparse(self.path).path != '/api/location/browser':
+            return self.send_error(404)
+        try:
+            length = int(self.headers.get('Content-Length', '0'))
+            if not 0 < length <= 512 or self.headers.get_content_type() != 'application/json':
+                raise ValueError
+            data = json.loads(self.rfile.read(length))
+        except ValueError:
+            return self.json(400, suggestion('browser', reason='invalid_request'))
+        return self.json(200, browser_suggestion(data))
+
+    def do_GET(self):
+        path=urlparse(self.path).path
+        if path=='/api/location/ip-suggestion': return self.json(200,ip_suggestion(self.client_address[0]))
+        if path=='/api/products': return self.json(200,PRODUCTS)
+        if path=='/api/stores': return self.lookup()
+        if path=='/api/health':
+            try:
+                c=connect_readonly(); row=c.execute('SELECT published_at,store_count,pairing_count,fsa_count FROM publish_info WHERE id=1').fetchone(); c.close()
+                if not row: return self.json(503,{'error':'not_published','message':'No snapshot has been published.'})
+                return self.json(200,{'status':'ok','published_at':row[0],'stores':row[1],'pairings':row[2],'fsas':row[3]})
+            except Exception as e: return self.json(503,{'error':'database_unavailable','message':str(e)})
+        if path=='/': self.path='/index.html'
+        return super().do_GET()
+    def lookup(self):
+        q=parse_qs(urlparse(self.path).query); sku=q.get('sku',[''])[0].strip().upper(); fsa=q.get('fsa',[''])[0].strip().upper()
+        if not sku: return self.json(400,{'error':'invalid_product','message':'Choose a product before searching.'})
+        if not FSA_RE.fullmatch(fsa): return self.json(400,{'error':'invalid_fsa','message':'Enter a valid Canadian FSA, such as L5N.'})
+        try:
+            c=connect_readonly(); c.row_factory=sqlite3.Row
+            origin=c.execute('SELECT latitude,longitude FROM fsa_centroids WHERE fsa=?',(fsa,)).fetchone()
+            if origin is None: c.close(); return self.json(422,{'error':'unsupported_fsa','message':f'{fsa} is not in the local FSA reference data.'})
+            rows=c.execute('''SELECT s.store_id,s.name,s.address,s.latitude,s.longitude,s.approved_for_shoppers,s.is_demo,s.retailer_name,s.postal_code,s.store_fsa,s.location_precision
+                FROM stores s JOIN store_products p ON p.store_id=s.store_id WHERE p.sku=?
+                AND (s.approved_for_shoppers=1 OR s.is_demo=1)''',(sku,)).fetchall()
+            published=c.execute('SELECT published_at FROM publish_info WHERE id=1').fetchone(); c.close()
+            found=[]
+            for row in rows:
+                km=haversine(origin['latitude'],origin['longitude'],row['latitude'],row['longitude'])
+                if km<=RADIUS_KM:
+                    demo=bool(row['is_demo'] and not row['approved_for_shoppers'])
+                    found.append({'store_id':row['store_id'],'name':row['name'],'retailer_name':row['retailer_name'],'latitude': row['latitude'],'longitude': row['longitude'],'address':row['address'],'postal_code':row['postal_code'],'store_fsa':row['store_fsa'],'distance_km':round(km,1),'distance_is_approximate':row['location_precision']=='fsa_centroid_approximation','directions_url':None if demo else 'https://www.google.com/maps/search/?api=1&query='+quote_plus(row['address']),'demo_only':demo})
+            found.sort(key=lambda x:x['distance_km']); found=found[:MAX_RESULTS]
+            if not found: return self.json(200,{'status':'no_results','message':f'No nearby locations carrying this product were found within {RADIUS_KM} km.','stores':[],'fsa':fsa})
+            return self.json(200,{'status':'ok','stores':found,'fsa':fsa,'radius_km':RADIUS_KM,'published_at':published[0] if published else None,'demo_data':any(s['demo_only'] for s in found),'distance_method':'FSA centroid estimate; store-level coordinates are more precise' if any(s['distance_is_approximate'] for s in found) else 'store coordinates'})
+        except sqlite3.Error: return self.json(503,{'error':'database_error','message':'The local store data could not be read. Please try again.'})
+        except Exception: return self.json(503,{'error':'lookup_error','message':'The local store lookup is unavailable. Please try again.'})
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", "8000"))
+    host = os.environ.get("HOST", "127.0.0.1")
+
+    print(f"Server running at {host}:{port}")
+
+    ThreadingHTTPServer(
+        (host, port),
+        Handler
+    ).serve_forever()

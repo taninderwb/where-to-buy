@@ -1,0 +1,329 @@
+// Casa Mendosa Store Locator POC
+// Product data loads on page initialization. Store lookups run only on submit.
+const productSelect = document.querySelector('#product');
+const message = document.querySelector('#message');
+const results = document.querySelector('#results');
+const description = document.querySelector('#product-description');
+const pageTitle = document.querySelector('#page-title');
+const heroImage = document.querySelector('#hero-image');
+const fsaInput = document.querySelector('#fsa');
+const searchButton = document.querySelector('#search');
+const resultCount = document.querySelector('#result-count');
+const mapStatus = document.querySelector('#map-status');
+const markers = new Map();
+let storeMap;
+
+const FSA_PATTERN = /^[A-Z][0-9][A-Z]$/;
+const DEFAULT_HANDLE = 'original-10-large-tortillas';
+let products = [];
+let currentStores = [];
+let requestController = null;
+
+function esc(value) {
+    return String(value ?? '').replace(/[&<>"']/g, char => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[char]);
+}
+
+function normalizeFsa(value) {
+    return String(value).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3);
+}
+
+function setCount(count) {
+    if (resultCount) resultCount.textContent = `${count} ${count === 1 ? 'store' : 'stores'}`;
+}
+
+function mapNotice(text) {
+    mapStatus.textContent = text;
+    mapStatus.hidden = !text;
+}
+
+function initializeMap() {
+    try {
+        if (!window.L || !document.querySelector('link[href$="/leaflet.css"]')?.sheet) {
+            mapNotice('Map unavailable. Store search still works.');
+            return;
+        }
+        const map = L.map('store-map').setView([43.6187555, -79.5320147], 15);
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+        }).on('tileerror', () => mapNotice('Some map tiles are unavailable.'))
+          .on('tileload', () => mapNotice(''))
+          .addTo(map);
+        storeMap = map;
+        if (window.ResizeObserver) {
+            const observer = new ResizeObserver(() => map.invalidateSize({ pan: false }));
+            observer.observe(map.getContainer());
+        }
+    } catch {
+        mapNotice('Map unavailable. Store search still works.');
+    }
+}
+
+function renderMarkers() {
+    if (!storeMap) return;
+    currentStores.forEach((store, index) => {
+        const { latitude, longitude, store_id } = store;
+        if (!Number.isFinite(latitude) || Math.abs(latitude) > 90 ||
+            !Number.isFinite(longitude) || Math.abs(longitude) > 180) return;
+
+        const card = results.children[index];
+        const popup = document.createElement('div');
+        for (const selector of ['h4', '.store-retailer', '.store-address', '.store-distance']) {
+            const line = document.createElement(selector === 'h4' ? 'strong' : 'div');
+            line.textContent = card.querySelector(selector).textContent;
+            popup.append(line);
+        }
+        const marker = L.marker([latitude, longitude], { alt: card.querySelector('h4').textContent })
+            .addTo(storeMap).bindPopup(popup, { maxWidth: Math.min(190, storeMap.getSize().x - 64), maxHeight: 120 });
+        markers.set(store_id, marker);
+        marker.on('popupopen', () => {
+            results.querySelector('.is-selected')?.classList.remove('is-selected');
+            card.classList.add('is-selected');
+            const offset = card.getBoundingClientRect().top - results.getBoundingClientRect().top;
+            if (offset < 0 || offset + card.offsetHeight > results.clientHeight) results.scrollTop += offset;
+        });
+        card.tabIndex = 0;
+        function focusStore(event) {
+            if (event.target.closest('a')) return;
+            if (event.type === 'keydown' && !['Enter', ' '].includes(event.key)) return;
+            event.preventDefault();
+            const selected = markers.get(store_id);
+            storeMap.setView(selected.getLatLng(), 14, { animate: false });
+            selected.openPopup();
+        }
+        card.addEventListener('click', focusStore);
+        card.addEventListener('keydown', focusStore);
+    });
+    if (markers.size) {
+        storeMap.fitBounds(Array.from(markers.values(), marker => marker.getLatLng()),
+            { padding: [32, 48], maxZoom: 14, animate: false });
+    }
+}
+
+function resetResults() {
+    markers.forEach(marker => marker.remove());
+    markers.clear();
+    currentStores = [];
+    results.replaceChildren();
+    setCount(0);
+}
+
+function ingredientText(value) {
+    const text = typeof value === 'string' ? value.trim() : '';
+    return text.replace(/^Ingredients:\s*/i, '')
+        .replace(/\s+Contains:/g, '\n\nContains:')
+        .replace(/\s+May contain:/g, '\nMay contain:') || 'Ingredients unavailable for this product.';
+}
+
+function updateProduct(product) {
+    pageTitle.textContent = product.title;
+    description.textContent = product.description || 'Discover Casa Mendosa tortillas, made for meals worth sharing.';
+    heroImage.alt = product.title + ' package';
+    heroImage.src = `/assets/products/${product.handle}.png`;
+    document.querySelector('#ingredients').textContent = ingredientText(product.ingredients);
+    document.querySelector('#nutrition').textContent =
+        product.nutritionFacts || product.nutrition || 'Nutrition information unavailable for this product.';
+}
+
+async function loadProducts() {
+    try {
+        const response = await fetch('/api/products');
+        if (!response.ok) throw new Error('Could not load products. Refresh the page.');
+        const data = await response.json();
+        if (!Array.isArray(data)) throw new Error('The product catalogue response is invalid.');
+        products = data;
+        productSelect.innerHTML = '<option value="">Choose a Casa Mendosa product</option>' +
+            products.map(product => `<option value="${esc(product.sku)}">${esc(product.title)}</option>`).join('');
+        const selected = products.find(product => product.handle === DEFAULT_HANDLE) || products[0];
+        if (selected) {
+            productSelect.value = selected.sku;
+            updateProduct(selected);
+        }
+        if (!fsaInput.value) message.textContent = 'Enter the first three characters of your Canadian postal code.';
+    } catch (error) {
+        message.textContent = error.message || 'Could not load products.';
+    }
+}
+
+function renderStoreCards() {
+    const visible = currentStores;
+    results.innerHTML = visible.map(store => {
+        const distance = Number(store.distance_km);
+        const distanceText = Number.isFinite(distance) ? `${distance.toFixed(1)} km away` : 'Distance unavailable';
+        const directions = store.directions_url
+            ? `<a class="directions-link" href="${esc(store.directions_url)}" target="_blank" rel="noopener noreferrer">Directions <span aria-hidden="true">↗</span></a>`
+            : '<span class="directions-unavailable">Directions unavailable</span>';
+        return `<article class="store-result">
+            <div class="store-result-main">
+                <div>
+                    <h4>${esc(store.name)}${store.demo_only ? ' <span class="demo-tag">DEMO</span>' : ''}</h4>
+                    <p class="store-retailer">${esc(store.retailer_name)}</p>
+                    <p class="store-address">${esc(store.address)}</p>
+                    <p class="store-distance">${store.distance_is_approximate ? 'Approx. ' : ''}${distanceText}</p>
+                    <p class="carry-label">Carried at this location</p>
+                </div>
+                <div class="store-result-action">${directions}</div>
+            </div>
+        </article>`;
+    }).join('');
+    setCount(currentStores.length);
+}
+
+function showResults(data) {
+    currentStores = Array.isArray(data.stores) ? data.stores : [];
+    if (data.status === 'no_results' || !currentStores.length) {
+        results.innerHTML = '<p class="results-empty">No stores carrying this product were found in the selected area.</p>';
+        setCount(0);
+        message.textContent = data.message || 'No nearby stores found.';
+        return;
+    }
+    renderStoreCards();
+    renderMarkers();
+    message.textContent = `Found ${currentStores.length} nearby location${currentStores.length === 1 ? '' : 's'} carrying this product near ${data.fsa}.`;
+}
+
+async function findStores() {
+    if (searchButton.disabled) return;
+    const sku = productSelect.value;
+    const fsa = normalizeFsa(fsaInput.value.trim());
+    resetResults();
+    if (!sku) {
+        message.textContent = 'Please choose a product.';
+        return;
+    }
+    if (!FSA_PATTERN.test(fsa)) {
+        message.textContent = 'Please enter a valid Canadian postal code area, for example L5N.';
+        return;
+    }
+
+    searchButton.disabled = true;
+    searchButton.textContent = 'Searching…';
+    message.textContent = 'Looking for nearby stores…';
+    requestController = new AbortController();
+    try {
+        const params = new URLSearchParams({ sku, fsa });
+        const response = await fetch(`/api/stores?${params}`, { signal: requestController.signal });
+        const data = await response.json();
+        if (!response.ok || data.error) {
+            message.textContent = data.message || 'We could not complete this search.';
+            results.innerHTML = '<p class="results-empty">We could not complete this search. Please check the postal code area and try again.</p>';
+            return;
+        }
+        showResults(data);
+    } catch (error) {
+        if (error.name !== 'AbortError') {
+            message.textContent = 'The local store lookup is unavailable. Check that the Python server is running.';
+            results.innerHTML = '<p class="results-empty">The local store lookup is unavailable.</p>';
+        }
+    } finally {
+        requestController = null;
+        searchButton.disabled = false;
+        searchButton.innerHTML = 'Find stores <span aria-hidden="true">→</span>';
+    }
+}
+
+function invalidatePreviousSearch() {
+    if (requestController) requestController.abort();
+    resetResults();
+}
+
+const locateButton = document.querySelector('#locate');
+const locationStatus = document.querySelector('#location-status');
+// Any edit, even clearing the field, retires earlier suggestions.
+let locationRevision = 0;
+
+async function requestSuggestion(source, revision, coordinates) {
+    const options = { signal: AbortSignal.timeout(15000) };
+    if (coordinates) {
+        options.method = 'POST';
+        options.headers = { 'Content-Type': 'application/json' };
+        options.body = JSON.stringify(coordinates);
+    }
+    const response = await fetch('/api/location/' + source, options);
+    const data = await response.json();
+    if (revision !== locationRevision || (source === 'ip-suggestion' && fsaInput.value)) return;
+    if (!response.ok || data.status !== 'suggested' || !FSA_PATTERN.test(data.fsa)) {
+        throw new Error('No supported location');
+    }
+    if (fsaInput.value !== data.fsa) {
+        invalidatePreviousSearch();
+        fsaInput.value = data.fsa;
+        message.textContent = '';
+    }
+    const label = coordinates ? 'Suggested location' : data.is_demo ? 'Test IP suggestion' : 'Approximate IP suggestion';
+    locationStatus.textContent = label + ': ' + data.fsa + '. You can change it.';
+}
+
+async function locateMe() {
+    const revision = ++locationRevision;
+    locateButton.disabled = true;
+    locationStatus.textContent = 'Detecting your location...';
+    try {
+        const position = await new Promise((resolve, reject) => {
+            navigator.geolocation.getCurrentPosition(resolve, reject, {
+                timeout: 30000, maximumAge: 60000, enableHighAccuracy: false
+            });
+        });
+        if (revision !== locationRevision) return;
+        locationStatus.textContent = 'Checking your postal area...';
+        const { latitude, longitude } = position.coords;
+        await requestSuggestion('browser', revision, { latitude, longitude });
+    } catch (error) {
+        if (revision === locationRevision) {
+            const reason = error?.code === 1 ? 'Location permission denied.' :
+                error?.code === 2 ? 'Your device could not determine its location.' :
+                error?.code === 3 ? 'Your browser timed out. Check Windows Location services and site permissions.' :
+                error?.name === 'TimeoutError' ? 'The local postal area lookup timed out.' :
+                'Could not determine a supported postal area.';
+            locationStatus.textContent = reason + ' Please enter your postal area manually.';
+        }
+    } finally {
+        locateButton.disabled = false;
+    }
+}
+
+function initialize() {
+    const required = { productSelect, message, results, description, pageTitle, heroImage, fsaInput, searchButton };
+    const missing = Object.entries(required).filter(([, element]) => !element).map(([name]) => name);
+    if (missing.length) {
+        console.error('Missing required HTML elements:', missing.join(', '));
+        return;
+    }
+
+    productSelect.addEventListener('change', () => {
+        invalidatePreviousSearch();
+        const selected = products.find(product => product.sku === productSelect.value);
+        if (selected) updateProduct(selected);
+    });
+
+    fsaInput.addEventListener('input', event => {
+        locationRevision++;
+        locationStatus.textContent = '';
+        event.target.value = normalizeFsa(event.target.value);
+        invalidatePreviousSearch();
+    });
+
+
+    searchButton.addEventListener('click', event => {
+        event.preventDefault();
+        findStores();
+    });
+    fsaInput.addEventListener('keydown', event => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            findStores();
+        }
+    });
+    locateButton.addEventListener('click', locateMe);
+    loadProducts();
+    if (!fsaInput.value) {
+        requestSuggestion('ip-suggestion', locationRevision).catch(() => {
+            // IP prefill is optional. Leave the manual prompt in place.
+        });
+    }
+    initializeMap();
+}
+
+initialize();

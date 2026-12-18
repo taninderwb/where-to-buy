@@ -1,0 +1,22 @@
+store_id,name,address,latitude,longitude,approved_for_shoppers,is_demo
+MOCK-ST001,Mock Store 001,Synthetic test location — no public address,43.6532,-79.3832,false,true
+MOCK-ST002,Mock Store 002,Synthetic test location — no public address,43.7001,-79.4163,false,true
+MOCK-ST003,Mock Store 003,Synthetic test location — no public address,43.7615,-79.4111,false,true
+MOCK-ST004,Mock Store 004,Synthetic test location — no public address,43.6487,-79.3854,false,true
+MOCK-ST005,Mock Store 005,Synthetic test location — no public address,43.7064,-79.3980,false,true
+MOCK-ST006,Mock Store 006,Synthetic test location — no public address,43.6677,-79.3948,false,true
+MOCK-ST007,Mock Store 007,Synthetic test location — no public address,43.6850,-79.7599,false,true
+MOCK-ST008,Mock Store 008,Synthetic test location — no public address,43.5890,-79.6441,false,true
+MOCK-ST009,Mock Store 009,Synthetic test location — no public address,43.7731,-79.2578,false,true
+MOCK-ST010,Mock Store 010,Synthetic test location — no public address,43.8561,-79.3370,false,true
+MOCK-ST011,Mock Store 011,Synthetic test location — no public address,43.8971,-78.8658,false,true
+MOCK-ST012,Mock Store 012,Synthetic test location — no public address,43.5448,-79.6530,false,true
+MOCK-ST013,Mock Store 013,Synthetic test location — no public address,43.4675,-79.6877,false,true
+MOCK-ST014,Mock Store 014,Synthetic test location — no public address,43.6535,-79.7390,false,true
+MOCK-ST015,Mock Store 015,Synthetic test location — no public address,43.7315,-79.7624,false,true
+MOCK-ST016,Mock Store 016,Synthetic test location — no public address,43.5890,-79.6441,false,true
+MOCK-ST017,Mock Store 017,Synthetic test location — no public address,43.8561,-79.3370,false,true
+MOCK-ST018,Mock Store 018,Synthetic test location — no public address,43.7615,-79.4111,false,true
+MOCK-ST019,Mock Store 019,Synthetic test location — no public address,43.7001,-79.4163,false,true
+MOCK-ST020,Mock Store 020,Synthetic test location — no public address,43.6532,-79.3832,false,true
+ST021,Mock Store 021,Synthetic test location — no public address,43.6677,-79.3948,true,false

@@ -1,0 +1,22 @@
+﻿store_id,retailer_name,store_name,address,city,province,postal_code,approved_for_shoppers
+MOCK-ST001,Mock No Frills,Mock No Frills Etobicoke Demo 01,101 Example Street (fictional),Etobicoke,ON,M8V 0A0
+MOCK-ST002,Mock Independent,Mock Independent Etobicoke Demo 02,102 Example Street (fictional),Etobicoke,ON,M9B 1A1
+MOCK-ST003,Mock Walmart,Mock Walmart Toronto Demo 03,103 Example Street (fictional),Toronto,ON,M6S 2A2
+MOCK-ST004,Mock Metro,Mock Metro Toronto Demo 04,104 Example Street (fictional),Toronto,ON,M6P 3A3
+MOCK-ST005,Mock No Frills,Mock No Frills Mississauga Demo 05,105 Example Street (fictional),Mississauga,ON,L5B 4A4
+MOCK-ST006,Mock Independent,Mock Independent Mississauga Demo 06,106 Example Street (fictional),Mississauga,ON,L5N 5A5
+MOCK-ST007,Mock Walmart,Mock Walmart Brampton Demo 07,107 Example Street (fictional),Brampton,ON,L6Y 6A6
+MOCK-ST008,Mock Metro,Mock Metro Oakville Demo 08,108 Example Street (fictional),Oakville,ON,L6L 7A7
+MOCK-ST009,Mock No Frills,Mock No Frills North York Demo 09,109 Example Street (fictional),North York,ON,M2N 8A8
+MOCK-ST010,Mock Independent,Mock Independent Scarborough Demo 10,110 Example Street (fictional),Scarborough,ON,M1P 9A9
+MOCK-ST011,Mock Walmart,Mock Walmart Toronto Demo 11,111 Example Street (fictional),Toronto,ON,M6M 0A0
+MOCK-ST012,Mock Metro,Mock Metro Etobicoke Demo 12,112 Example Street (fictional),Etobicoke,ON,M8W 1A1
+MOCK-ST013,Mock No Frills,Mock No Frills Mississauga Demo 13,113 Example Street (fictional),Mississauga,ON,L5M 2A2
+MOCK-ST014,Mock Independent,Mock Independent Toronto Demo 14,114 Example Street (fictional),Toronto,ON,M5B 3A3
+MOCK-ST015,Mock Walmart,Mock Walmart Vaughan Demo 15,115 Example Street (fictional),Vaughan,ON,L4K 4A4
+MOCK-ST016,Mock Metro,Mock Metro Richmond Hill Demo 16,116 Example Street (fictional),Richmond Hill,ON,L4C 5A5
+MOCK-ST017,Mock No Frills,Mock No Frills Burlington Demo 17,117 Example Street (fictional),Burlington,ON,L7L 6A6
+MOCK-ST018,Mock Independent,Mock Independent Toronto Demo 18,118 Example Street (fictional),Toronto,ON,M5V 7A7
+MOCK-ST019,Mock Walmart,Mock Walmart Brampton Demo 19,119 Example Street (fictional),Brampton,ON,L6R 8A8
+MOCK-ST020,Mock Metro,Mock Metro Etobicoke Demo 20,120 Example Street (fictional),Etobicoke,ON,M9C 9A9
+ST021,FreshCo,FreshCo Brampton,9065 Airport Rd, Brampton, ON, L6S 0B8,true
