@@ -12,4 +12,4 @@ Render accepts https://casamendosa.ca, https://www.casamendosa.ca and https://cu
 
 The block reads the selected or first available Shopify variant on Liquid render. The five mock SKUs and corresponding RD aliases are in the case statement. Verify aliases against Shopify before rollout. Preserve inventory SKUs by changing the alias in the block if needed. Unmapped breads retain MikMak or the theme's retailer list. For a multi-variant theme that changes variants without rendering the product block again, refresh the block on variant changes before using it.
 
-Only the Where to Buy section renders a bread selector. Both layouts use the same snippet. Test the templates with python scripts/test_shopify_liquid.py after installing python-liquid 3 in a test environment. This dependency is unnecessary on Render.
+Only the Where to Buy section renders a bread selector. Both layouts use the same snippet. Test the templates with python scripts/check_shopify_liquid.py after installing python-liquid 3 in a test environment. This dependency is unnecessary on Render.

@@ -1,5 +1,5 @@
 // Rudolph's Where to Buy
-// Product data loads on page initialization. Store lookups run only on submit.
+// Only the bread picker needs the catalogue. Product blocks supply a single SKU.
 function mountLocator(root, base, L) {
 const productSelect = root.querySelector('#product');
 const productSku = root.host?.dataset.sku?.trim();
