@@ -1,0 +1,65 @@
+{%- liquid
+  assign locator_product = closest.product | default: product
+  assign variant = locator_product.selected_or_first_available_variant
+  assign shop_sku = variant.sku | strip | upcase
+  assign locator_sku = ''
+  case shop_sku
+    when 'RD-BAVARIAN-MARKET-SOURDOUGH-BREAD', 'MOCK-RD-0001'
+      assign locator_sku = 'MOCK-RD-0001'
+    when 'RD-BAVARIAN-RYE-SOURDOUGH-BREAD', 'MOCK-RD-0002'
+      assign locator_sku = 'MOCK-RD-0002'
+    when 'RD-DARK-CARAWAY-SOURDOUGH-BREAD', 'MOCK-RD-0003'
+      assign locator_sku = 'MOCK-RD-0003'
+    when 'RD-FEINBROT-SOURDOUGH-BREAD', 'MOCK-RD-0004'
+      assign locator_sku = 'MOCK-RD-0004'
+    when 'RD-FIVE-GRAIN-SOURDOUGH-BREAD', 'MOCK-RD-0005'
+      assign locator_sku = 'MOCK-RD-0005'
+  endcase
+  assign locator_base = 'https://where-to-buy.onrender.com'
+  assign heading_id = 'RdWhereToBuy-' | append: block.id
+  assign app_id = settings.rd_mikmak_app_id | strip
+  assign widget_id = block.settings.widget_id | strip
+  assign upcs = ''
+  if locator_sku == blank and app_id != blank and widget_id != blank
+    for item in locator_product.variants
+      if item.barcode != blank
+        assign upcs = upcs | append: ',' | append: item.barcode
+      endif
+    endfor
+    assign upcs = upcs | remove_first: ','
+  endif
+-%}
+<section class="rd-wtb" aria-labelledby="{{ heading_id }}" {{ block.shopify_attributes }}>
+  <h2 id="{{ heading_id }}" class="rd-wtb__heading h4">{{ 'rd.where_to_buy.heading' | t }}</h2>
+  {%- if locator_sku != blank -%}
+    <rudolphs-store-locator data-base="{{ locator_base }}" data-sku="{{ locator_sku | escape }}">
+      <template>
+        <link rel="stylesheet" href="{{ locator_base }}/assets/leaflet/leaflet.css">
+        <link rel="stylesheet" href="{{ locator_base }}/styles.css">
+        {% render 'rd-store-locator', hide_heading: true %}
+      </template>
+      <p>Loading store locator&hellip;</p>
+    </rudolphs-store-locator>
+    <script defer src="{{ locator_base }}/assets/leaflet/leaflet.js"></script>
+    <script defer data-shopify-locator src="{{ locator_base }}/app.js"></script>
+  {%- elsif upcs != blank -%}
+    <div class="rd-wtb__widget" data-mm-wtbid="{{ widget_id | escape }}" data-mm-ids="{{ upcs | escape }}"></div>
+  {%- else -%}
+    {%- render 'rd-retailer-list' -%}
+  {%- endif -%}
+</section>
+
+{% schema %}
+{
+  "name": "Where to buy",
+  "tag": null,
+  "settings": [
+    {
+      "type": "text",
+      "id": "widget_id",
+      "label": "MikMak widget ID",
+      "info": "For products without a locator SKU. Leave empty to show the retailer list."
+    }
+  ]
+}
+{% endschema %}

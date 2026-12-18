@@ -27,13 +27,14 @@
           <p id="nutrition">Nutrition information unavailable for this product.</p>
         </section>
 
+        <div class="bread-picker">
+          <label for="product">Select a bread</label>
+          <select id="product"><option value="">Loading breads&hellip;</option></select>
+        </div>
+
         <section class="locator" id="find-in-store" aria-labelledby="locator-title">
           <h2 id="locator-title">Find in store</h2>
           <div class="search-controls">
-            <div>
-              <label for="product">Select a bread</label>
-              <select id="product"><option value="">Loading products&hellip;</option></select>
-            </div>
             <div>
               <label for="fsa">Postal code</label>
               <input id="fsa" maxlength="3" autocomplete="postal-code" autocapitalize="characters" placeholder="L5N">
@@ -42,7 +43,7 @@
             <button id="search" type="button">Find stores <span aria-hidden="true">&rarr;</span></button>
           </div>
           <p id="location-status" role="status"></p>
-          <p id="message" role="status" aria-live="polite">Select a bread and enter your postal code area to get started.</p>
+          <p id="message" role="status" aria-live="polite">Enter the first three characters of your Canadian postal code.</p>
           <section class="locator-widget" aria-label="Nearby stores">
             <div class="map-panel">
               <div id="store-map" role="region" aria-label="Nearby store map"></div>
@@ -54,7 +55,7 @@
             </div>
           </section>
         </section>
-        <p class="demo-note">Store results in this proof of concept are sample data and do not represent live inventory.</p>
+        <p class="demo-note">Sample store data. Availability may vary.</p>
       </div>
     </section>
   </main>

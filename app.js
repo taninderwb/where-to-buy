@@ -2,6 +2,7 @@
 // Product data loads on page initialization. Store lookups run only on submit.
 function mountLocator(root, base, L) {
 const productSelect = root.querySelector('#product');
+const productSku = root.host?.dataset.sku?.trim();
 const message = root.querySelector('#message');
 const results = root.querySelector('#results');
 const description = root.querySelector('#product-description');
@@ -196,7 +197,7 @@ function showResults(data) {
 
 async function findStores() {
     if (searchButton.disabled) return;
-    const sku = productSelect.value;
+    const sku = productSelect ? productSelect.value : productSku;
     const fsa = normalizeFsa(fsaInput.value.trim());
     resetResults();
     if (!sku) {
@@ -295,19 +296,21 @@ async function locateMe() {
 }
 
 function initialize() {
-    const required = { productSelect, message, results, description, pageTitle, heroImage, fsaInput, searchButton };
-    const missing = Object.entries(required).filter(([, element]) => !element).map(([name]) => name);
-    if (missing.length) {
-        console.error('Missing required HTML elements:', missing.join(', '));
+    if (productSelect) {
+        const kicker = root.querySelector('.kicker');
+        if (kicker) kicker.textContent = "RUDOLPH'S \u00b7 OUR BREADS";
+        productSelect.addEventListener('change', () => {
+            invalidatePreviousSearch();
+            message.textContent = '';
+            const selected = products.find(product => product.sku === productSelect.value);
+            if (selected) updateProduct(selected);
+        });
+        loadProducts();
+    } else if (!productSku) {
+        message.textContent = 'Store search is unavailable for this bread.';
+        locateButton.disabled = searchButton.disabled = fsaInput.disabled = true;
         return;
     }
-
-    root.querySelector('.kicker').textContent = "RUDOLPH'S \u00b7 OUR BREADS";
-    productSelect.addEventListener('change', () => {
-        invalidatePreviousSearch();
-        const selected = products.find(product => product.sku === productSelect.value);
-        if (selected) updateProduct(selected);
-    });
 
     fsaInput.addEventListener('input', event => {
         locationRevision++;
@@ -328,7 +331,6 @@ function initialize() {
         }
     });
     locateButton.addEventListener('click', locateMe);
-    loadProducts();
     if (!fsaInput.value) {
         requestSuggestion('ip-suggestion', locationRevision).catch(() => {
             // IP prefill is optional. Leave the manual prompt in place.
