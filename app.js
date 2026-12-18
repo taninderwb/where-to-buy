@@ -12,7 +12,10 @@ const fsaInput = root.querySelector('#fsa');
 const searchButton = root.querySelector('#search');
 const resultCount = root.querySelector('#result-count');
 const mapStatus = root.querySelector('#map-status');
-const markers = new Map();
+const markers = new Set();
+let areaButton, recenterButton, areaBounds = null;
+let movingInternally = false;
+let points = [];
 let storeMap, markerIcon;
 
 const FSA_PATTERN = /^[A-Z][0-9][A-Z]$/;
@@ -46,7 +49,7 @@ function initializeMap() {
             mapNotice('Map unavailable. Store search still works.');
             return;
         }
-        const map = L.map(root.querySelector('#store-map')).setView([43.6187555, -79.5320147], 15);
+        const map = L.map(root.querySelector('#store-map'), { minZoom: 2, zoomAnimation: false, maxBounds: [[-85, -180], [85, 180]] }).setView([43.6187555, -79.5320147], 15);
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 19,
             attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -55,8 +58,9 @@ function initializeMap() {
           .addTo(map);
         markerIcon = new L.Icon.Default({ imagePath: base + '/assets/leaflet/images/' });
         storeMap = map;
+        installMapControls(map);
         if (window.ResizeObserver) {
-            const observer = new ResizeObserver(() => map.invalidateSize({ pan: false }));
+            const observer = new ResizeObserver(() => adjustMap(() => map.invalidateSize({ pan: false })));
             observer.observe(map.getContainer());
         }
     } catch {
@@ -64,50 +68,145 @@ function initializeMap() {
     }
 }
 
+// Fitting postal results, resizing and selecting a card are not area searches.
+function adjustMap(action) {
+    movingInternally = true;
+    try { action(); } finally { movingInternally = false; }
+}
+
+function installMapControls(map) {
+    const panel = map.getContainer().parentElement;
+    function control(name, text, onClick) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = name;
+        button.textContent = text;
+        button.hidden = true;
+        button.addEventListener('click', onClick);
+        panel.append(button);
+        return button;
+    }
+    areaButton = control('search-area', 'Search this area', () => {
+        if (!(productSelect ? productSelect.value : productSku)) {
+            message.textContent = 'Choose a bread to search this area.';
+            return;
+        }
+        locationRevision++;
+        if (locateButton.disabled) locationStatus.textContent = '';
+        map.stop();
+        const b = map.getBounds();
+        const box = [Math.max(-180, b.getWest()), b.getSouth(),
+            Math.min(180, b.getEast()), b.getNorth()].join(',');
+        findStores(box);
+    });
+    recenterButton = control('recenter', 'Recenter', () => findStores());
+    recenterButton.title = 'Return to the postal area in the search field';
+    map.on('dragstart zoomstart moveend', () => {
+        if (movingInternally) return;
+        areaButton.hidden = false;
+        recenterButton.hidden = !FSA_PATTERN.test(fsaInput.value);
+    });
+    map.on('zoomend', drawPins);
+}
+
+function clearPins() {
+    markers.forEach(marker => marker.remove());
+    markers.clear();
+}
+
+function selectPoint(point) {
+    const { card, position } = point;
+    results.querySelector('.is-selected')?.classList.remove('is-selected');
+    card.classList.add('is-selected');
+    const offset = card.getBoundingClientRect().top - results.getBoundingClientRect().top;
+    if (offset < 0 || offset + card.offsetHeight > results.clientHeight) results.scrollTop += offset;
+    const popup = document.createElement('div');
+    for (const selector of ['h4', '.store-retailer', '.store-address', '.store-distance']) {
+        const line = document.createElement(selector === 'h4' ? 'strong' : 'div');
+        line.textContent = card.querySelector(selector).textContent;
+        popup.append(line);
+    }
+    L.popup({ maxWidth: Math.min(190, storeMap.getSize().x - 64), maxHeight: 120,
+        autoPan: true, autoPanPadding: [8, 8], offset: [0, -24] })
+        .setLatLng(position).setContent(popup).openOn(storeMap);
+}
+
+function drawPins() {
+    clearPins();
+    // At most 50 points. Group neighbours in screen pixels at the current zoom.
+    const groups = [];
+    for (const point of points) {
+        const pixel = storeMap.project(point.position);
+        const group = groups.find(item => item.pixel.distanceTo(pixel) < 34);
+        if (group) group.members.push(point);
+        else groups.push({ pixel, members: [point] });
+    }
+    for (const { members } of groups) {
+        const first = members[0];
+        const count = members.length;
+        const title = count === 1 ? first.card.querySelector('h4').textContent : count + ' stores';
+        const icon = count === 1 ? markerIcon : L.divIcon({
+            className: 'store-cluster', html: String(count), iconSize: [34, 34]
+        });
+        const marker = L.marker(first.position, { icon, title, alt: title, autoPanOnFocus: false })
+            .addTo(storeMap);
+        markers.add(marker);
+        marker.getElement().setAttribute('aria-label', title);
+        marker.on('click', () => {
+            if (count === 1) return selectPoint(first);
+            const bounds = L.latLngBounds(members.map(item => item.position));
+            if (storeMap.getZoom() < storeMap.getMaxZoom() &&
+                    !bounds.getNorthEast().equals(bounds.getSouthWest())) {
+                const zoom = Math.max(storeMap.getZoom() + 1, storeMap.getBoundsZoom(bounds, false, [70, 70]));
+                storeMap.setView(bounds.getCenter(), zoom);
+                return;
+            }
+            // Several stores can share exactly the same postal-area centroid.
+            const list = document.createElement('div');
+            list.className = 'cluster-list';
+            for (const item of members) {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.textContent = item.card.querySelector('h4').textContent + ' - ' +
+                    item.card.querySelector('.store-address').textContent;
+                button.addEventListener('click', () => selectPoint(item));
+                list.append(button);
+            }
+            L.popup({ maxHeight: 130, maxWidth: 200 }).setLatLng(first.position).setContent(list).openOn(storeMap);
+        });
+    }
+}
+
 function renderMarkers() {
     if (!storeMap) return;
-    currentStores.forEach((store, index) => {
-        const { latitude, longitude, store_id } = store;
+    currentStores.forEach(({ latitude, longitude }, index) => {
         if (!Number.isFinite(latitude) || Math.abs(latitude) > 90 ||
             !Number.isFinite(longitude) || Math.abs(longitude) > 180) return;
-
         const card = results.children[index];
-        const popup = document.createElement('div');
-        for (const selector of ['h4', '.store-retailer', '.store-address', '.store-distance']) {
-            const line = document.createElement(selector === 'h4' ? 'strong' : 'div');
-            line.textContent = card.querySelector(selector).textContent;
-            popup.append(line);
-        }
-        const marker = L.marker([latitude, longitude], { icon: markerIcon, alt: card.querySelector('h4').textContent })
-            .addTo(storeMap).bindPopup(popup, { maxWidth: Math.min(190, storeMap.getSize().x - 64), maxHeight: 120 });
-        markers.set(store_id, marker);
-        marker.on('popupopen', () => {
-            results.querySelector('.is-selected')?.classList.remove('is-selected');
-            card.classList.add('is-selected');
-            const offset = card.getBoundingClientRect().top - results.getBoundingClientRect().top;
-            if (offset < 0 || offset + card.offsetHeight > results.clientHeight) results.scrollTop += offset;
-        });
+        const point = { position: L.latLng(latitude, longitude), card };
+        points.push(point);
         card.tabIndex = 0;
         function focusStore(event) {
             if (event.target.closest('a')) return;
             if (event.type === 'keydown' && !['Enter', ' '].includes(event.key)) return;
             event.preventDefault();
-            const selected = markers.get(store_id);
-            storeMap.setView(selected.getLatLng(), 14, { animate: false });
-            selected.openPopup();
+            adjustMap(() => storeMap.setView(point.position, 14, { animate: false }));
+            selectPoint(point);
         }
         card.addEventListener('click', focusStore);
         card.addEventListener('keydown', focusStore);
     });
-    if (markers.size) {
-        storeMap.fitBounds(Array.from(markers.values(), marker => marker.getLatLng()),
-            { padding: [32, 48], maxZoom: 14, animate: false });
+    if (!areaBounds && areaButton.hidden && points.length) {
+        adjustMap(() => storeMap.fitBounds(points.map(point => point.position),
+            { padding: [32, 48], maxZoom: 14, animate: false }));
     }
+    drawPins();
 }
 
 function resetResults() {
-    markers.forEach(marker => marker.remove());
-    markers.clear();
+    storeMap?.closePopup();
+    points = [];
+    clearPins();
     currentStores = [];
     results.replaceChildren();
     setCount(0);
@@ -186,7 +285,7 @@ function renderStoreCards() {
 function showResults(data) {
     currentStores = Array.isArray(data.stores) ? data.stores : [];
     if (data.status === 'no_results' || !currentStores.length) {
-        if (storeMap && data.center) storeMap.setView(data.center, 11);
+        if (storeMap && !areaBounds && areaButton.hidden && data.center) adjustMap(() => storeMap.setView(data.center, 11, { animate: false }));
         results.innerHTML = '<p class="results-empty">No stores carrying this product were found in the selected area.</p>';
         setCount(0);
         message.textContent = data.message || 'No nearby stores found.';
@@ -194,14 +293,19 @@ function showResults(data) {
     }
     renderStoreCards();
     renderMarkers();
+    if (areaBounds) {
+        const prefix = data.total > currentStores.length ? `Showing ${currentStores.length} of ${data.total} stores` : resultCount.textContent;
+        message.textContent = prefix + ' in this area. Distances are from the map centre.';
+        return;
+    }
     message.textContent = `Found ${currentStores.length} nearby location${currentStores.length === 1 ? '' : 's'} carrying this product near ${data.fsa}.`;
 }
 
 // Either the catalogue or the location can arrive first.
 let suggestedArea = false;
 function searchWhenReady() {
-    if ((productSelect ? productSelect.value : productSku) && FSA_PATTERN.test(fsaInput.value)) {
-        findStores();
+    if ((productSelect ? productSelect.value : productSku) && (areaBounds || FSA_PATTERN.test(fsaInput.value))) {
+        findStores(areaBounds);
     }
 }
 
@@ -211,8 +315,13 @@ function releaseSearch() {
     searchButton.innerHTML = 'Find stores <span aria-hidden="true">&rarr;</span>';
 }
 
-async function findStores() {
-    if (searchButton.disabled) return;
+async function findStores(box = null) {
+    if (requestController) invalidatePreviousSearch();
+    areaBounds = box;
+    if (areaButton) {
+        areaButton.hidden = true;
+        recenterButton.hidden = !box || !FSA_PATTERN.test(fsaInput.value);
+    }
     const sku = productSelect ? productSelect.value : productSku;
     const fsa = normalizeFsa(fsaInput.value.trim());
     resetResults();
@@ -220,7 +329,7 @@ async function findStores() {
         message.textContent = 'Please choose a product.';
         return;
     }
-    if (!FSA_PATTERN.test(fsa)) {
+    if (!box && !FSA_PATTERN.test(fsa)) {
         message.textContent = 'Please enter a valid Canadian postal code area, for example L5N.';
         return;
     }
@@ -231,11 +340,12 @@ async function findStores() {
     const controller = new AbortController();
     requestController = controller;
     try {
-        const params = new URLSearchParams({ sku, fsa });
+        const params = new URLSearchParams(box ? { sku, bbox: box } : { sku, fsa });
         const response = await fetch(`${base}/api/stores?${params}`, { signal: controller.signal });
         const data = await response.json();
         if (controller !== requestController) return;
         if (!response.ok || data.error) {
+            if (box) areaButton.hidden = false;
             message.textContent = data.message || 'We could not complete this search.';
             results.innerHTML = '<p class="results-empty">We could not complete this search. Please check the postal code area and try again.</p>';
             return;
@@ -243,6 +353,7 @@ async function findStores() {
         showResults(data);
     } catch (error) {
         if (controller === requestController && error.name !== 'AbortError') {
+            if (box) areaButton.hidden = false;
             message.textContent = 'Store search is unavailable. Please try again later.';
             results.innerHTML = '<p class="results-empty">The local store lookup is unavailable.</p>';
         }
@@ -283,6 +394,7 @@ async function requestSuggestion(source, revision, coordinates) {
         fsaInput.value = data.fsa;
         message.textContent = '';
     }
+    areaBounds = null;
     suggestedArea = true;
     const label = coordinates ? 'Suggested postal area' : data.is_demo ? 'Test IP suggestion' : 'Approximate area from your IP';
     locationStatus.textContent = label + ': ' + data.fsa + '. You can change it.';
@@ -340,6 +452,8 @@ function initialize() {
     fsaInput.addEventListener('input', event => {
         locationRevision++;
         suggestedArea = false;
+        areaBounds = null;
+        if (recenterButton) recenterButton.hidden = true;
         locationStatus.textContent = '';
         event.target.value = normalizeFsa(event.target.value);
         invalidatePreviousSearch();

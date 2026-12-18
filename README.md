@@ -1,6 +1,9 @@
 # Casa Mendosa Find in Store — SQLite local POC
 
 ## Implemented
+- Pan or zoom, then choose **Search this area** to update the current bread's stores without moving the map. Changing breads reuses the last searched bounds. **Recenter** repeats the search for the current postal area when one is available.
+- `GET /api/stores?sku=MOCK-RD-0001&bbox=-79.6,43.55,-79.2,43.85` accepts west, south, east, north in degrees instead of an FSA. Results include the full match count and up to 50 stores nearest the map centre. Map bounds use the stored coordinates, which are approximate for locations assigned an FSA centroid.
+- Numbered pins group nearby results. Select one to zoom in or pick a store when multiple stores have the same coordinates.
 - SQLite store master, store–SKU pairings, FSA representative points and snapshot metadata.
 - `GET /api/stores?sku=...&fsa=...` reads SQLite in read-only mode; shopper lookup never writes.
 - Store FSA is derived from the first three characters of each store's Canadian postal code.

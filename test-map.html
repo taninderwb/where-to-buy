@@ -22,7 +22,7 @@ async function run(noLibrary, earlyIP = false) {
     if (noLibrary) html = html.replace('/assets/leaflet/leaflet.js', '/missing.js');
     const app = await (await fetch('/app.js')).text();
     html = html.replace('<script src="/app.js"><\/script>', () => '<script>' +
-        app.replace('\ninitialize();', '\nObject.assign(window, { requestSuggestion, updateProduct, mapZoom: () => storeMap.getZoom() });\ninitialize();') + '<\/script>');
+        app.replace('\ninitialize();', '\nObject.assign(window, { requestSuggestion, updateProduct, mapZoom: () => storeMap.getZoom(), map: () => storeMap });\ninitialize();') + '<\/script>');
     const loaded = new Promise(resolve => frame.onload = resolve);
     frame.srcdoc = html.replace('<head>', `<head>
         <meta http-equiv="Content-Security-Policy" content="img-src 'self' data:; style-src 'self' 'unsafe-inline'">
@@ -52,6 +52,7 @@ async function run(noLibrary, earlyIP = false) {
             if (url.endsWith('/browser')) return Promise.resolve(Response.json(window.boundary));
             if (url.startsWith('/api/stores')) {
                 window.calls++;
+                window.lastSearch = url;
                 if (window.fixture) return Promise.resolve(Response.json(window.fixture));
             }
             return originalFetch(url, options);
@@ -141,7 +142,8 @@ async function run(noLibrary, earlyIP = false) {
         await waitFor(() => !locate.disabled);
         check(field.value === 'M4Y', 'Geolocation unavailable');
     }
-    const pins = () => w.document.querySelectorAll('.leaflet-marker-icon').length;
+    const pins = () => Array.from(w.document.querySelectorAll('.leaflet-marker-icon'))
+        .reduce((sum, el) => sum + (Number(el.textContent) || 1), 0);
     if (!noLibrary) {
         input('');
         w.calls = 0;
@@ -195,19 +197,51 @@ async function run(noLibrary, earlyIP = false) {
             $('#results').scrollWidth <= $('#results').clientWidth, 'Layout at ' + width);
     }
     frame.width = 1024;
-    $('.leaflet-marker-icon').click();
+    await waitFor(() => w.innerWidth === 1024);
+    const map = w.map();
+    map.invalidateSize({pan:false});
+    map.setView([43.65, -79.38], 9, {animate:false});
+    check(!$('.search-area').hidden && w.calls === 1, 'Moving reveals area search without a request');
+    const view = map.getBounds().toBBoxString();
+    $('.search-area').click();
+    await waitFor(() => !$('#search').disabled);
+    const query = new URL(w.lastSearch, location.href).searchParams;
+    check(query.get('bbox') === view && !query.has('fsa') && field.value === 'M8V' &&
+        map.getBounds().toBBoxString() === view && $('.search-area').hidden, 'Area search preserves view and postal field');
+    const picker = $('#product');
+    picker.selectedIndex = 2;
+    picker.dispatchEvent(new w.Event('change'));
+    await waitFor(() => !$('#search').disabled);
+    check(w.lastSearch.includes('bbox=') && w.lastSearch.includes(picker.value), 'Bread change retains area');
+    map.setView([0, 0], 9, {animate:false});
+    $('.search-area').click();
+    await waitFor(() => !$('#search').disabled);
+    check(!pins() && map.getCenter().lat === 0, 'Empty area stays in place');
+    w.fixture = {stores:[1,2].map(i => ({store_id:i, latitude:0, longitude:0, name:'Shared '+i}))};
+    map.setZoom(12, {animate:false});
+    $('.search-area').click();
+    await waitFor(() => !$('#search').disabled);
+    $('.store-cluster').click();
+    $('.cluster-list button:last-child').click();
+    check($('.is-selected').textContent.includes('Shared 2'), 'Shared pin selects the right store');
+    w.fixture = null;
+    $('.recenter').click();
+    await waitFor(() => !$('#search').disabled);
+    check(w.lastSearch.includes('fsa=M8V') && pins() && $('.recenter').hidden, 'Recenter repeats postal search');
+    const beforeChange = w.calls;
+    $('.store-result').click();
     check($('.leaflet-popup') && $('.is-selected'), 'Marker opens popup');
     $('#product').dispatchEvent(new w.Event('change'));
     check(!pins() && !$('.store-result'), 'Product clears old results');
     await waitFor(() => !$('#search').disabled);
-    check(w.calls === 2 && pins(), 'Bread selection repeats search');
+    check(w.calls === beforeChange + 1 && pins(), 'Bread selection repeats search');
     w.fixture = {stores: Array.from({length:10}, (_, i) => ({
         store_id:i, name:'Test '+i, latitude:43+i/100, longitude:-79,
         directions_url:'about:blank', distance_km:i
     }))};
     $('#fsa').dispatchEvent(new w.KeyboardEvent('keydown', {key:'Enter'}));
     await waitFor(() => !$('#search').disabled);
-    check(w.calls === 3 && pins() === 10 && $('#results').scrollHeight > $('#results').clientHeight, 'Enter and ten scrollable matches');
+    check(w.calls === beforeChange + 2 && pins() === 10 && $('#results').scrollHeight > $('#results').clientHeight, 'Enter and ten scrollable matches');
     $('.store-result').click();
     check($('.is-selected') && $('.leaflet-popup:last-child').textContent.includes('Test 0'), 'Card opens matching popup');
     const link = $('#results').lastChild.querySelector('a');
@@ -215,7 +249,7 @@ async function run(noLibrary, earlyIP = false) {
     check(link.target === '_blank' && $('.is-selected') === $('.store-result'), 'Separate Directions action');
     frame.width = 390;
     await waitFor(() => $('.store-panel').getBoundingClientRect().top >= $('.map-panel').getBoundingClientRect().bottom);
-    check(w.calls === 3, 'Mobile stack and no interaction lookups');
+    check(w.calls === beforeChange + 2, 'Mobile stack and no interaction lookups');
     input('L4C');
     check(!pins() && !$('.store-result'), 'Typing clears results');
     delete w.fixture.stores[0].latitude;
@@ -248,4 +282,3 @@ try {
     report.textContent += '\nFAIL ' + error;
 }
 </script>
-

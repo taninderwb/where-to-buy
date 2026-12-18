@@ -656,3 +656,69 @@ h1 {
   .search-controls { grid-template-columns: 1fr 1fr; }
   .search-controls > div { grid-column: 1 / -1; }
 }
+
+/* Buttons live above Leaflet, outside its drag surface. */
+.map-panel { container-type: inline-size; }
+.map-panel button.search-area,
+.map-panel button.recenter {
+  position: absolute;
+  z-index: 1001;
+  width: auto;
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 2px 7px #321b1033;
+  text-align: center;
+  font: 700 12px var(--body);
+  white-space: nowrap;
+}
+.map-panel button.search-area {
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--ink);
+  color: white;
+  border-color: var(--ink);
+}
+.map-panel button.recenter {
+  bottom: 24px;
+  right: 10px;
+  height: 32px;
+  padding-inline: 12px;
+}
+.map-panel button:is(.search-area,.recenter):hover {
+  background: var(--accent);
+  color: white;
+}
+.map-panel button:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.map-panel .store-cluster {
+  border-radius: 50%;
+  border: 2px solid white;
+  background: var(--ink);
+  color: white;
+  box-shadow: 0 1px 5px #321b1055;
+  text-align: center;
+  font: 700 14px/30px var(--body);
+}
+.map-panel .cluster-list button {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 40px;
+  padding: 8px 4px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: white;
+  color: var(--ink);
+  font-size: 12px;
+}
+.map-panel .cluster-list button:hover { background: var(--soft); }
+.map-panel:has(.search-area:not([hidden])) #map-status { top: 50px; }
+@container (max-width: 255px) {
+  .map-panel button.search-area { left: 52px; transform: none; padding-inline: 8px; }
+}
