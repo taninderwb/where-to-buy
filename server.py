@@ -101,7 +101,10 @@ class Handler(SimpleHTTPRequestHandler):
         if path in {'/api/products', '/api/stores', '/api/location/browser', '/api/location/ip-suggestion'}:
             self.send_header('Vary', 'Origin')
             origin = self.headers.get('Origin')
-            allowed = os.getenv('SHOPIFY_ORIGINS', 'https://casamendosa.ca,https://www.casamendosa.ca')
+            allowed = os.getenv(
+                'SHOPIFY_ORIGINS',
+                'https://casamendosa.ca,https://www.casamendosa.ca,https://cuavgy-sx.myshopify.com',
+            )
             if origin and origin in {item.strip().rstrip('/') for item in allowed.split(',')}:
                 self.send_header('Access-Control-Allow-Origin', origin)
                 if self.command == 'OPTIONS':
