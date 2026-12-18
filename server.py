@@ -2,6 +2,9 @@ from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from contextlib import closing
 import ipaddress
+import gzip
+from bisect import bisect_right
+from functools import lru_cache
 from zipfile import ZipFile, BadZipFile
 from urllib.parse import urlparse,parse_qs,quote_plus
 import json,math,re,sqlite3,os
@@ -37,8 +40,40 @@ def suggestion(source, demo=False, *, fsa=None, reason=None):
     return result
 
 
+IP_RANGES = ROOT / 'data/ca-ip-ranges.csv.gz'
+
+
+@lru_cache(maxsize=1)
+def canadian_ranges():
+    # Cache the public dataset only, never individual visitor lookups.
+    with gzip.open(IP_RANGES, 'rt', encoding='ascii') as data:
+        return tuple((int(start), int(end), code)
+                     for start, end, code in (line.strip().split(',') for line in data))
+
+
+def visitor_address(peer, headers):
+    # Only use forwarding information behind Render, for approximate location only.
+    if os.getenv('RENDER') == 'true':
+        return headers.get('X-Forwarded-For', '').split(',')[0].strip()
+    return peer
+
+
+def city_suggestion(address, demo):
+    try:
+        ranges = canadian_ranges()
+    except (OSError, EOFError, ValueError):
+        return suggestion('ip', demo, reason='database_unreadable')
+    number = int(address)
+    index = bisect_right(ranges, number, key=lambda row: row[0]) - 1
+    if index < 0 or number > ranges[index][1]:
+        return suggestion('ip', demo, reason='ip_not_found')
+    result = suggestion('ip', demo, fsa=ranges[index][2])
+    result['provider'] = 'db-ip'
+    return result
+
+
 def ip_suggestion(remote):
-    configured = os.getenv('LOCATOR_TEST_IP', '').strip()
+    configured = '' if os.getenv('RENDER') == 'true' else os.getenv('LOCATOR_TEST_IP', '').strip()
 
     def unavailable(reason):
         return suggestion('ip', bool(configured), reason=reason)
@@ -49,6 +84,8 @@ def ip_suggestion(remote):
         return unavailable('invalid_ip')
     if not address.is_global or address.is_multicast or address.is_reserved or address.is_loopback or address.is_private:
         return unavailable('non_public_ip')
+    if os.getenv('RENDER') == 'true' or (not MMDB.is_file() and IP_RANGES.is_file()):
+        return city_suggestion(address, bool(configured))
     if not MMDB.is_file():
         return unavailable('database_missing')
     try:
@@ -162,7 +199,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         path=urlparse(self.path).path
-        if path=='/api/location/ip-suggestion': return self.json(200,ip_suggestion(self.client_address[0]))
+        if path=='/api/location/ip-suggestion': return self.json(200,ip_suggestion(visitor_address(self.client_address[0], self.headers)))
         if path=='/api/products': return self.json(200,PRODUCTS)
         if path=='/api/stores': return self.lookup()
         if path=='/api/health':
@@ -192,7 +229,7 @@ class Handler(SimpleHTTPRequestHandler):
                     demo=bool(row['is_demo'] and not row['approved_for_shoppers'])
                     found.append({'store_id':row['store_id'],'name':row['name'],'retailer_name':row['retailer_name'],'latitude': row['latitude'],'longitude': row['longitude'],'address':row['address'],'postal_code':row['postal_code'],'store_fsa':row['store_fsa'],'distance_km':round(km,1),'distance_is_approximate':row['location_precision']=='fsa_centroid_approximation','directions_url':None if demo else 'https://www.google.com/maps/search/?api=1&query='+quote_plus(row['address']),'demo_only':demo})
             found.sort(key=lambda x:x['distance_km']); found=found[:MAX_RESULTS]
-            if not found: return self.json(200,{'status':'no_results','message':f'No nearby locations carrying this product were found within {RADIUS_KM} km.','stores':[],'fsa':fsa})
+            if not found: return self.json(200,{'status':'no_results','message':f'No nearby locations carrying this product were found within {RADIUS_KM} km.','stores':[],'fsa':fsa,'center':list(origin)})
             return self.json(200,{'status':'ok','stores':found,'fsa':fsa,'radius_km':RADIUS_KM,'published_at':published[0] if published else None,'demo_data':any(s['demo_only'] for s in found),'distance_method':'FSA centroid estimate; store-level coordinates are more precise' if any(s['distance_is_approximate'] for s in found) else 'store coordinates'})
         except sqlite3.Error: return self.json(503,{'error':'database_error','message':'The local store data could not be read. Please try again.'})
         except Exception: return self.json(503,{'error':'lookup_error','message':'The local store lookup is unavailable. Please try again.'})

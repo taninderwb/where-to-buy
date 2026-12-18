@@ -81,9 +81,15 @@ Open http://127.0.0.1:8000/test-map.html for browser checks against the demo sna
 
 ## Optional location suggestions
 
-Manual entry works without either location dependency. Only Find Stores and Enter in the postal field submit a store search. Editing or clearing the field prevents delayed suggestions from replacing the edit. Clicking Locate Me can replace a previous entry only after a successful match.
+On supported product pages and Where to Buy, a suggested postal area triggers a store search once the SKU is ready. Changing breads with a valid area refreshes the results. Manual edits cancel pending requests. Enter or Find stores submits a typed area. Locate Me requests permission and searches on a successful match.
 
-### One-time setup or database refresh
+### Render IP lookup
+
+On Render the first X-Forwarded-For entry provides a location hint only. Never use it for authentication. The app looks up that address locally in data/ca-ip-ranges.csv.gz. No individual request data is saved. City estimates can differ from a shopper's postal area, particularly for VPNs and mobile networks. Missing matches leave manual search available.
+
+Derived from [DB-IP City Lite](https://db-ip.com/db/download/ip-to-city-lite), December 2026, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The Canadian ranges are mapped to approximate Census postal areas using the boundary file described below. Both widget layouts credit DB-IP. To refresh, download the latest CSV gzip file and run python scripts/build_ip_ranges.py PATH_TO_CSV_GZ with the import dependencies installed. Commit the rebuilt Canadian extract. Updates are manual.
+
+### Optional local GeoLite2 override
 
 From the project directory in PowerShell, install the dependencies and download the gzip archive from [wp-statistics/GeoLite2-City](https://github.com/wp-statistics/GeoLite2-City). This mirror requires no API key. Stop the server before replacing an existing database.
 
@@ -115,7 +121,7 @@ Remove-Item Env:LOCATOR_TEST_IP -ErrorAction SilentlyContinue
 python server.py
 ```
 
-Normal mode uses only the socket peer address. This local server listens on loopback, so an unavailable result with reason non_public_ip is expected. For future proxy deployment, restrict direct access to configured proxy peers, have the edge strip incoming forwarding headers and set its own, and process the chain only from trusted hops. The POC ignores all forwarded headers. Disable test mode before deployment.
+Outside Render, local mode uses the socket peer address. This local server listens on loopback, so an unavailable result with reason non_public_ip is expected. Render ignores the test IP override.
 
 ### Locate Me and privacy
 

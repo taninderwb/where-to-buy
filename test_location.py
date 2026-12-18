@@ -13,12 +13,26 @@ class Locations(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, LOCATOR_TEST_IP=''))
         self.enterContext(patch.object(server, 'MMDB', Path(__file__)))
 
+    @patch.dict(os.environ, RENDER='true', LOCATOR_TEST_IP='8.8.8.8')
+    def test_render(self):
+        headers = {'X-Forwarded-For': '1.178.26.1, 10.0.0.1'}
+        address = server.visitor_address('127.0.0.1', headers)
+        self.assertEqual(address, '1.178.26.1')
+        result = server.ip_suggestion(address)
+        self.assertEqual(result['status'], 'suggested')
+        self.assertFalse(result['is_demo'])
+        self.assertEqual(result['provider'], 'db-ip')
+        self.assertIsNone(server.ip_suggestion('8.8.8.8')['fsa'])
+        self.assertIsNone(server.ip_suggestion(server.visitor_address('127.0.0.1', {}))['fsa'])
+        with patch.dict(os.environ, RENDER=''):
+            self.assertEqual(server.visitor_address('127.0.0.1', headers), '127.0.0.1')
+
     def test_non_public(self):
         for ip in ['127.0.0.1', '10.0.0.1', '::1', '192.0.2.1', '224.0.0.1', '100.64.0.1']:
             self.assertEqual(server.ip_suggestion(ip)['reason'], 'non_public_ip')
 
     def test_database_errors(self):
-        with patch.object(server, 'MMDB', Path(__file__) / 'missing'):
+        with patch.object(server, 'MMDB', Path(__file__) / 'missing'), patch.object(server, 'IP_RANGES', Path('missing')):
             self.assertEqual(server.ip_suggestion('8.8.8.8')['reason'], 'database_missing')
         self.assertEqual(server.ip_suggestion('8.8.8.8')['reason'], 'database_unreadable')
 

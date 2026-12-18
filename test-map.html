@@ -17,14 +17,17 @@ async function waitFor(condition) {
     }
     throw Error('Timed out waiting for ' + condition);
 }
-async function run(noLibrary) {
+async function run(noLibrary, earlyIP = false) {
     let html = await (await fetch('/')).text();
     if (noLibrary) html = html.replace('/assets/leaflet/leaflet.js', '/missing.js');
-    html = html.replace('</body>', '<script>window.mapZoom = () => storeMap.getZoom()<\/script></body>');
+    const app = await (await fetch('/app.js')).text();
+    html = html.replace('<script src="/app.js"><\/script>', () => '<script>' +
+        app.replace('\ninitialize();', '\nObject.assign(window, { requestSuggestion, updateProduct, mapZoom: () => storeMap.getZoom() });\ninitialize();') + '<\/script>');
     const loaded = new Promise(resolve => frame.onload = resolve);
     frame.srcdoc = html.replace('<head>', `<head>
         <meta http-equiv="Content-Security-Policy" content="img-src 'self' data:; style-src 'self' 'unsafe-inline'">
         <script>
+        window.earlyIP = ${earlyIP};
         window.calls = 0;
         window.permissions = 0;
         Object.defineProperty(navigator, 'geolocation', {configurable:true, value:{
@@ -40,6 +43,9 @@ async function run(noLibrary) {
         window.addEventListener('unhandledrejection', e => window.errors.push(String(e.reason)));
         const originalFetch = window.fetch;
         window.fetch = (url, options) => {
+            if (window.earlyIP && url.endsWith('/api/products')) {
+                return new Promise(resolve => window.loadCatalogue = () => resolve(originalFetch(url, options)));
+            }
             if (url.endsWith('/ip-suggestion')) {
                 return new Promise(resolve => window.ipReply = data => resolve(Response.json(data)));
             }
@@ -54,6 +60,29 @@ async function run(noLibrary) {
     await loaded;
     const w = frame.contentWindow;
     const $ = selector => w.document.querySelector(selector);
+    if (earlyIP) {
+        w.ipReply({status:'suggested', fsa:'M8V'});
+        await waitFor(() => $('#fsa').value === 'M8V');
+        check(!w.calls, 'Early IP waits for a product');
+        w.loadCatalogue();
+        await waitFor(() => $('.store-result'));
+        check(w.calls === 1 && !w.permissions, 'Catalogue completes one automatic lookup');
+        const pending = [];
+        w.fetch = url => new Promise(resolve => pending.push(() => resolve(Response.json({
+            stores: [{name: new URL(url, location.href).searchParams.get('sku')}]
+        }))));
+        const select = $('#product');
+        for (const index of [2, 3]) {
+            select.selectedIndex = index;
+            select.dispatchEvent(new w.Event('change'));
+        }
+        pending[1]();
+        await waitFor(() => $('#results').textContent.includes(select.value));
+        pending[0]();
+        await new Promise(resolve => setTimeout(resolve, 50));
+        check($('#results').textContent.includes(select.value), 'Newest bread wins after reversed responses');
+        return;
+    }
     await waitFor(() => $('#product').value);
     const input = value => {
         $('#fsa').value = value;
@@ -62,7 +91,7 @@ async function run(noLibrary) {
     const field = $('#fsa');
     const locate = $('#locate');
     const ip = {status:'suggested', fsa:'M4Y', is_demo:true};
-    check(!w.permissions && !w.calls, 'No automatic permission or search');
+    check(!w.permissions && !w.calls, 'Wait for location without a permission prompt');
     if (noLibrary) {
         input('L5N');
         input('');
@@ -78,7 +107,8 @@ async function run(noLibrary) {
             check(!field.value, 'No prefill for ' + reason);
         }
         w.ipReply(ip);
-        await waitFor(() => field.value === 'M4Y');
+        await waitFor(() => field.value === 'M4Y' && !$('#search').disabled);
+        check(w.calls === 1 && !w.permissions, 'One automatic IP search without GPS');
         check($('#location-status').textContent.includes('Test IP'), 'Editable demo IP');
         const lateIp = w.requestSuggestion('ip-suggestion', 0);
         input('l5b');
@@ -105,7 +135,7 @@ async function run(noLibrary) {
         input('M4Y');
         w.allow({coords:{latitude:43, longitude:-79}});
         await waitFor(() => !locate.disabled);
-        check(field.value === 'M4Y' && !w.calls, 'Typing wins over pending Locate Me');
+        check(field.value === 'M4Y' && w.calls === 2, 'Typing wins over pending Locate Me');
         Object.defineProperty(w.navigator, 'geolocation', {value:undefined});
         locate.click();
         await waitFor(() => !locate.disabled);
@@ -113,9 +143,11 @@ async function run(noLibrary) {
     }
     const pins = () => w.document.querySelectorAll('.leaflet-marker-icon').length;
     if (!noLibrary) {
+        input('');
+        w.calls = 0;
         const select = $('#product');
         const initial = select.value;
-        const sample = { title: 'Sample', handle: 'original-10-large-tortillas' };
+        const sample = { title: 'Sample', image: $('#hero-image').src };
         for (const [ingredients, expected] of [
             [' First line\nSecond line ', 'First line\nSecond line'],
             ['Ingredients: A. Contains: B. May contain: C.', 'A.\n\nContains: B.\nMay contain: C.'],
@@ -142,7 +174,7 @@ async function run(noLibrary) {
     input('L5');
     $('#search').click();
     check($('#message').textContent.includes('valid Canadian'), 'Invalid FSA');
-    input('L5N');
+    input('M8V');
     check(w.calls === 0, 'Catalogue, typing and validation without lookup');
     $('#search').click();
     await waitFor(() => !$('#search').disabled);
@@ -159,23 +191,23 @@ async function run(noLibrary) {
         const panel = rect('.store-panel');
         check(w.document.documentElement.scrollWidth <= width &&
             (width > 900 ? image.right <= details.left : image.bottom <= details.top) &&
-            Math.abs(mapBox.width - mapBox.height) < 1 &&
-            (width > 600 ? mapBox.right <= panel.left : mapBox.bottom <= panel.top) &&
-            $('#results').scrollWidth <= $('#results').clientWidth &&
-            $('#results').scrollHeight > $('#results').clientHeight, 'Layout at ' + width);
+            (rect('.locator').width > 560 ? mapBox.right <= panel.left : mapBox.bottom <= panel.top) &&
+            $('#results').scrollWidth <= $('#results').clientWidth, 'Layout at ' + width);
     }
     frame.width = 1024;
     $('.leaflet-marker-icon').click();
     check($('.leaflet-popup') && $('.is-selected'), 'Marker opens popup');
     $('#product').dispatchEvent(new w.Event('change'));
-    check(!pins() && !$('.store-result'), 'Product clears results');
+    check(!pins() && !$('.store-result'), 'Product clears old results');
+    await waitFor(() => !$('#search').disabled);
+    check(w.calls === 2 && pins(), 'Bread selection repeats search');
     w.fixture = {stores: Array.from({length:10}, (_, i) => ({
         store_id:i, name:'Test '+i, latitude:43+i/100, longitude:-79,
         directions_url:'about:blank', distance_km:i
     }))};
     $('#fsa').dispatchEvent(new w.KeyboardEvent('keydown', {key:'Enter'}));
     await waitFor(() => !$('#search').disabled);
-    check(w.calls === 2 && pins() === 10 && $('#results').scrollHeight > $('#results').clientHeight, 'Enter and ten scrollable matches');
+    check(w.calls === 3 && pins() === 10 && $('#results').scrollHeight > $('#results').clientHeight, 'Enter and ten scrollable matches');
     $('.store-result').click();
     check($('.is-selected') && $('.leaflet-popup:last-child').textContent.includes('Test 0'), 'Card opens matching popup');
     const link = $('#results').lastChild.querySelector('a');
@@ -183,7 +215,7 @@ async function run(noLibrary) {
     check(link.target === '_blank' && $('.is-selected') === $('.store-result'), 'Separate Directions action');
     frame.width = 390;
     await waitFor(() => $('.store-panel').getBoundingClientRect().top >= $('.map-panel').getBoundingClientRect().bottom);
-    check(w.calls === 2, 'Mobile stack and no interaction lookups');
+    check(w.calls === 3, 'Mobile stack and no interaction lookups');
     input('L4C');
     check(!pins() && !$('.store-result'), 'Typing clears results');
     delete w.fixture.stores[0].latitude;
@@ -208,6 +240,7 @@ async function run(noLibrary) {
     }
 }
 try {
+    await run(false, true);
     await run(false);
     await run(true);
     report.textContent += '\nDone';

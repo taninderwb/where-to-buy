@@ -151,6 +151,7 @@ async function loadProducts() {
         if (selected) {
             productSelect.value = selected.sku;
             updateProduct(selected);
+            if (suggestedArea) searchWhenReady();
         }
         if (!fsaInput.value) message.textContent = 'Enter the first three characters of your Canadian postal code.';
     } catch (error) {
@@ -185,6 +186,7 @@ function renderStoreCards() {
 function showResults(data) {
     currentStores = Array.isArray(data.stores) ? data.stores : [];
     if (data.status === 'no_results' || !currentStores.length) {
+        if (storeMap && data.center) storeMap.setView(data.center, 11);
         results.innerHTML = '<p class="results-empty">No stores carrying this product were found in the selected area.</p>';
         setCount(0);
         message.textContent = data.message || 'No nearby stores found.';
@@ -193,6 +195,20 @@ function showResults(data) {
     renderStoreCards();
     renderMarkers();
     message.textContent = `Found ${currentStores.length} nearby location${currentStores.length === 1 ? '' : 's'} carrying this product near ${data.fsa}.`;
+}
+
+// Either the catalogue or the location can arrive first.
+let suggestedArea = false;
+function searchWhenReady() {
+    if ((productSelect ? productSelect.value : productSku) && FSA_PATTERN.test(fsaInput.value)) {
+        findStores();
+    }
+}
+
+function releaseSearch() {
+    requestController = null;
+    searchButton.disabled = false;
+    searchButton.innerHTML = 'Find stores <span aria-hidden="true">&rarr;</span>';
 }
 
 async function findStores() {
@@ -212,11 +228,13 @@ async function findStores() {
     searchButton.disabled = true;
     searchButton.textContent = 'Searching…';
     message.textContent = 'Looking for nearby stores…';
-    requestController = new AbortController();
+    const controller = new AbortController();
+    requestController = controller;
     try {
         const params = new URLSearchParams({ sku, fsa });
-        const response = await fetch(`${base}/api/stores?${params}`, { signal: requestController.signal });
+        const response = await fetch(`${base}/api/stores?${params}`, { signal: controller.signal });
         const data = await response.json();
+        if (controller !== requestController) return;
         if (!response.ok || data.error) {
             message.textContent = data.message || 'We could not complete this search.';
             results.innerHTML = '<p class="results-empty">We could not complete this search. Please check the postal code area and try again.</p>';
@@ -224,19 +242,21 @@ async function findStores() {
         }
         showResults(data);
     } catch (error) {
-        if (error.name !== 'AbortError') {
+        if (controller === requestController && error.name !== 'AbortError') {
             message.textContent = 'Store search is unavailable. Please try again later.';
             results.innerHTML = '<p class="results-empty">The local store lookup is unavailable.</p>';
         }
     } finally {
-        requestController = null;
-        searchButton.disabled = false;
-        searchButton.innerHTML = 'Find stores <span aria-hidden="true">→</span>';
+        if (controller === requestController) releaseSearch();
     }
 }
 
 function invalidatePreviousSearch() {
-    if (requestController) requestController.abort();
+    if (requestController) {
+        requestController.abort();
+        releaseSearch();
+    }
+    message.textContent = '';
     resetResults();
 }
 
@@ -263,8 +283,10 @@ async function requestSuggestion(source, revision, coordinates) {
         fsaInput.value = data.fsa;
         message.textContent = '';
     }
-    const label = coordinates ? 'Suggested postal area' : data.is_demo ? 'Test IP suggestion' : 'Approximate IP suggestion';
+    suggestedArea = true;
+    const label = coordinates ? 'Suggested postal area' : data.is_demo ? 'Test IP suggestion' : 'Approximate area from your IP';
     locationStatus.textContent = label + ': ' + data.fsa + '. You can change it.';
+    searchWhenReady();
 }
 
 async function locateMe() {
@@ -303,7 +325,10 @@ function initialize() {
             invalidatePreviousSearch();
             message.textContent = '';
             const selected = products.find(product => product.sku === productSelect.value);
-            if (selected) updateProduct(selected);
+            if (selected) {
+                updateProduct(selected);
+                searchWhenReady();
+            }
         });
         loadProducts();
     } else if (!productSku) {
@@ -314,6 +339,7 @@ function initialize() {
 
     fsaInput.addEventListener('input', event => {
         locationRevision++;
+        suggestedArea = false;
         locationStatus.textContent = '';
         event.target.value = normalizeFsa(event.target.value);
         invalidatePreviousSearch();
@@ -331,6 +357,14 @@ function initialize() {
         }
     });
     locateButton.addEventListener('click', locateMe);
+    const credit = document.createElement('a');
+    credit.href = 'https://db-ip.com/';
+    credit.textContent = 'IP Geolocation by DB-IP';
+    credit.target = '_blank';
+    credit.rel = 'noopener noreferrer';
+    const note = root.querySelector('.demo-note');
+    if (note) note.append(' ', credit);
+    else locationStatus.after(credit);
     if (!fsaInput.value) {
         requestSuggestion('ip-suggestion', locationRevision).catch(() => {
             // IP prefill is optional. Leave the manual prompt in place.
