@@ -15,6 +15,9 @@ const mapStatus = root.querySelector('#map-status');
 const markers = new Set();
 let areaButton, recenterButton, areaBounds = null;
 let movingInternally = false;
+let searchedView, areaTimer;
+const NEW_AREA_THRESHOLD = 0.30;
+const AREA_SETTLE_MS = 300;
 let points = [];
 let storeMap, markerIcon;
 
@@ -55,7 +58,10 @@ function initializeMap() {
         container.addEventListener('dragstart', event => {
             if (event.target instanceof HTMLImageElement) event.preventDefault();
         });
-        const map = L.map(container, { minZoom: 2, zoomAnimation: false, maxBounds: [[-85, -180], [85, 180]] }).setView([43.6187555, -79.5320147], 15);
+        const map = L.map(container, {
+            minZoom: 2, zoomAnimation: false, maxBounds: [[-85, -180], [85, 180]],
+            trackResize: !window.ResizeObserver
+        }).setView([43.6187555, -79.5320147], 15);
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 19,
             attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -80,7 +86,22 @@ function adjustMap(action) {
     try { action(); } finally { movingInternally = false; }
 }
 
+function updateAreaPrompt() {
+    // Compare screen area at the current zoom, including diagonal pans.
+    const view = storeMap.getPixelBounds();
+    const size = view.getSize();
+    if (!size.x || !size.y) return;
+    const nw = storeMap.project(searchedView.getNorthWest());
+    const se = storeMap.project(searchedView.getSouthEast());
+    const width = Math.max(0, Math.min(view.max.x, se.x) - Math.max(view.min.x, nw.x));
+    const height = Math.max(0, Math.min(view.max.y, se.y) - Math.max(view.min.y, nw.y));
+    const newlyVisible = 1 - (width * height) / (size.x * size.y);
+    areaButton.hidden = newlyVisible + 1e-9 < NEW_AREA_THRESHOLD;
+    recenterButton.hidden = !FSA_PATTERN.test(fsaInput.value) || (!areaBounds && areaButton.hidden);
+}
+
 function installMapControls(map) {
+    searchedView = map.getBounds();
     const panel = map.getContainer().parentElement;
     function control(name, text, onClick) {
         const button = document.createElement('button');
@@ -107,10 +128,16 @@ function installMapControls(map) {
     });
     recenterButton = control('recenter', 'Recenter', () => findStores());
     recenterButton.title = 'Return to the postal area in the search field';
-    map.on('dragstart zoomstart moveend', () => {
-        if (movingInternally) return;
-        areaButton.hidden = false;
-        recenterButton.hidden = !FSA_PATTERN.test(fsaInput.value);
+    let popupMoving = false;
+    map.on('autopanstart', () => { popupMoving = true; });
+    map.on('movestart', () => clearTimeout(areaTimer));
+    map.on('moveend', () => {
+        clearTimeout(areaTimer);
+        if (popupMoving) {
+            popupMoving = false;
+            return;
+        }
+        if (!movingInternally) areaTimer = setTimeout(updateAreaPrompt, AREA_SETTLE_MS);
     });
     map.on('zoomend', drawPins);
 }
@@ -164,7 +191,7 @@ function drawPins() {
             if (storeMap.getZoom() < storeMap.getMaxZoom() &&
                     !bounds.getNorthEast().equals(bounds.getSouthWest())) {
                 const zoom = Math.max(storeMap.getZoom() + 1, storeMap.getBoundsZoom(bounds, false, [70, 70]));
-                storeMap.setView(bounds.getCenter(), zoom);
+                adjustMap(() => storeMap.setView(bounds.getCenter(), zoom, { animate: false }));
                 return;
             }
             // Several stores can share exactly the same postal-area centroid.
@@ -325,6 +352,7 @@ async function findStores(box = null) {
     if (requestController) invalidatePreviousSearch();
     areaBounds = box;
     if (areaButton) {
+        clearTimeout(areaTimer);
         areaButton.hidden = true;
         recenterButton.hidden = !box || !FSA_PATTERN.test(fsaInput.value);
     }
@@ -357,6 +385,15 @@ async function findStores(box = null) {
             return;
         }
         showResults(data);
+        if (storeMap) {
+            // Keep the actual submitted bounds even if the shopper moved while loading.
+            if (box) {
+                const [west, south, east, north] = box.split(',').map(Number);
+                searchedView = L.latLngBounds([south, west], [north, east]);
+            } else if (areaButton.hidden) {
+                searchedView = storeMap.getBounds();
+            }
+        }
     } catch (error) {
         if (controller === requestController && error.name !== 'AbortError') {
             if (box) areaButton.hidden = false;
