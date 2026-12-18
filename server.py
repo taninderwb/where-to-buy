@@ -2,6 +2,7 @@ from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from contextlib import closing
 import ipaddress
+from zipfile import ZipFile, BadZipFile
 from urllib.parse import urlparse,parse_qs,quote_plus
 import json,math,re,sqlite3,os
 ROOT=Path(__file__).parent; DB=ROOT/'data'/'locator.sqlite3'
@@ -15,7 +16,7 @@ def connect_readonly():
     if not DB.exists(): raise RuntimeError('Local locator database has not been imported.')
     return sqlite3.connect(f'file:{DB}?mode=ro',uri=True,timeout=5)
 MMDB = ROOT / 'data/geolocation/GeoLite2-City.mmdb'
-BOUNDARIES = ROOT / 'data/imports/lfsa000b21a_e.shp'
+BOUNDARIES = ROOT / 'data/postal-areas.zip'
 
 
 def suggestion(source, demo=False, *, fsa=None, reason=None):
@@ -81,18 +82,32 @@ def browser_suggestion(data):
     if not (-142 <= lon <= -51 and 41 <= lat <= 84):
         return suggestion('browser', reason='outside_coverage')
     try:
-        import geopandas as gpd
-        from shapely.geometry import Point
-        from pyproj import Transformer
-        # The bundled Statistics Canada boundary file uses NAD83 / Statistics Canada Lambert.
-        x, y = Transformer.from_crs(4326, 3347, always_xy=True).transform(lon, lat)
-        candidates = gpd.read_file(BOUNDARIES, bbox=(x-1, y-1, x+1, y+1))
-        matches = candidates.loc[candidates.contains(Point(x, y)), 'CFSAUID'].unique()
+        matches = set()
+        with ZipFile(BOUNDARIES) as archive:
+            for fsa, west, south, east, north in json.loads(archive.read('index.json')):
+                if west <= lon <= east and south <= lat <= north:
+                    polygons = json.loads(archive.read(fsa))
+                    if any(inside_polygon(lon, lat, polygon) for polygon in polygons):
+                        matches.add(fsa)
         if len(matches) == 1:
-            return suggestion('browser', fsa=str(matches[0]).strip().upper())
+            return suggestion('browser', fsa=matches.pop())
         return suggestion('browser', reason='no_unique_boundary')
-    except Exception:
+    except (OSError, BadZipFile, ValueError, KeyError):
         return suggestion('browser', reason='boundaries_unavailable')
+
+
+def inside_polygon(x, y, rings):
+    # Count crossings of an eastward ray. Interior rings cancel the outer ring.
+    inside = False
+    for ring in rings:
+        x1, y1 = ring[-1]
+        for x2, y2 in ring:
+            if (y1 > y) != (y2 > y):
+                crossing = x1 + (y - y1) * (x2 - x1) / (y2 - y1)
+                if x < crossing:
+                    inside = not inside
+            x1, y1 = x2, y2
+    return inside
 
 
 class Handler(SimpleHTTPRequestHandler):

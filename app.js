@@ -262,7 +262,7 @@ async function requestSuggestion(source, revision, coordinates) {
         fsaInput.value = data.fsa;
         message.textContent = '';
     }
-    const label = coordinates ? 'Suggested location' : data.is_demo ? 'Test IP suggestion' : 'Approximate IP suggestion';
+    const label = coordinates ? 'Suggested postal area' : data.is_demo ? 'Test IP suggestion' : 'Approximate IP suggestion';
     locationStatus.textContent = label + ': ' + data.fsa + '. You can change it.';
 }
 
@@ -282,9 +282,9 @@ async function locateMe() {
         await requestSuggestion('browser', revision, { latitude, longitude });
     } catch (error) {
         if (revision === locationRevision) {
-            const reason = error?.code === 1 ? 'Location permission denied.' :
+            const reason = error?.code === 1 ? 'Location permission denied. Allow location in your browser and device settings.' :
                 error?.code === 2 ? 'Your device could not determine its location.' :
-                error?.code === 3 ? 'Your browser timed out. Check Windows Location services and site permissions.' :
+                error?.code === 3 ? 'Your browser timed out. Check your device location settings and site permissions.' :
                 error?.name === 'TimeoutError' ? 'The local postal area lookup timed out.' :
                 'Could not determine a supported postal area.';
             locationStatus.textContent = reason + ' Please enter your postal area manually.';

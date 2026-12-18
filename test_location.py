@@ -43,5 +43,13 @@ class Locations(unittest.TestCase):
     def test_boundaries(self):
         for lat, lon in [(True, 1), (91, 1), (0, 0), (float('nan'), 1), (43, -200)]:
             self.assertIsNone(server.browser_suggestion(dict(latitude=lat, longitude=lon))['fsa'])
-        if server.BOUNDARIES.exists():
-            self.assertEqual(server.browser_suggestion(dict(latitude=43.5939472, longitude=-79.7586292))['fsa'], 'L5N')
+        self.assertEqual(server.browser_suggestion(dict(latitude=43.5939472, longitude=-79.7586292))['fsa'], 'L5N')
+        self.assertEqual(server.browser_suggestion(dict(latitude=43.62, longitude=-79.53))['fsa'], 'M9B')
+        self.assertIsNone(server.browser_suggestion(dict(latitude=42.88, longitude=-78.87))['fsa'])
+
+    def test_polygon_hole(self):
+        rings = [[[0,0], [4,0], [4,4], [0,4], [0,0]],
+                 [[1,1], [3,1], [3,3], [1,3], [1,1]]]
+        self.assertTrue(server.inside_polygon(0.5, 2, rings))
+        self.assertFalse(server.inside_polygon(2, 2, rings))
+        self.assertFalse(server.inside_polygon(5, 2, rings))
