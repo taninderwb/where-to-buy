@@ -456,6 +456,22 @@ h1 {
 }
 #store-map {
   height: 100%;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+#store-map,
+#store-map * {
+  -webkit-user-select: none;
+  user-select: none;
+}
+#store-map img {
+  -webkit-user-drag: none;
+}
+#store-map.leaflet-grab {
+  cursor: grab;
+}
+#store-map.leaflet-grab:active {
+  cursor: grabbing;
 }
 #map-status {
   position: absolute;

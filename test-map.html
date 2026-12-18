@@ -199,6 +199,14 @@ async function run(noLibrary, earlyIP = false) {
     frame.width = 1024;
     await waitFor(() => w.innerWidth === 1024);
     const map = w.map();
+    const surface = map.getContainer();
+    const style = w.getComputedStyle(surface);
+    check(style.touchAction === 'none' && style.userSelect === 'none', 'Map owns panning gestures');
+    const nativeEvent = type => new w.Event(type, {bubbles:true, cancelable:true});
+    check(!surface.dispatchEvent(nativeEvent('selectstart')) &&
+        !$('.leaflet-tile').dispatchEvent(nativeEvent('dragstart')), 'Map blocks native selection and image dragging');
+    check($('.store-address').dispatchEvent(nativeEvent('selectstart')) &&
+        w.getComputedStyle($('.store-address')).userSelect !== 'none', 'Address selection remains available');
     map.invalidateSize({pan:false});
     map.setView([43.65, -79.38], 9, {animate:false});
     check(!$('.search-area').hidden && w.calls === 1, 'Moving reveals area search without a request');

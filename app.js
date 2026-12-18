@@ -49,7 +49,13 @@ function initializeMap() {
             mapNotice('Map unavailable. Store search still works.');
             return;
         }
-        const map = L.map(root.querySelector('#store-map'), { minZoom: 2, zoomAnimation: false, maxBounds: [[-85, -180], [85, 180]] }).setView([43.6187555, -79.5320147], 15);
+        const container = root.querySelector('#store-map');
+        // Handle native selection inside the shadow root without cancelling Leaflet's input events.
+        container.addEventListener('selectstart', event => event.preventDefault());
+        container.addEventListener('dragstart', event => {
+            if (event.target instanceof HTMLImageElement) event.preventDefault();
+        });
+        const map = L.map(container, { minZoom: 2, zoomAnimation: false, maxBounds: [[-85, -180], [85, 180]] }).setView([43.6187555, -79.5320147], 15);
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 19,
             attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
