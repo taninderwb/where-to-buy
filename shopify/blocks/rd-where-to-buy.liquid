@@ -29,7 +29,7 @@
     assign upcs = upcs | remove_first: ','
   endif
 -%}
-<section class="rd-wtb" aria-labelledby="{{ heading_id }}" {{ block.shopify_attributes }}>
+<section class="rd-wtb{% if locator_sku != blank %} rd-wtb--locator{% endif %}" aria-labelledby="{{ heading_id }}" {{ block.shopify_attributes }}>
   <h2 id="{{ heading_id }}" class="rd-wtb__heading h4">{{ 'rd.where_to_buy.heading' | t }}</h2>
   {%- if locator_sku != blank -%}
     <rudolphs-store-locator data-base="{{ locator_base }}" data-sku="{{ locator_sku | escape }}">
@@ -48,6 +48,34 @@
     {%- render 'rd-retailer-list' -%}
   {%- endif -%}
 </section>
+
+{% stylesheet %}
+  /* Keep the main gallery treatment out of thumbnails and the zoom dialog. */
+  .product-information__grid--half:has(.rd-wtb) .product-information__media
+    .product-media-container--image:not(zoom-dialog *) .product-media {
+    background: var(--rd-cream, #f5ebdc);
+    border-radius: 10px;
+    isolation: isolate;
+  }
+
+  .product-information__grid--half:has(.rd-wtb) .product-information__media
+    .product-media-container--image:not(zoom-dialog *) .product-media img {
+    box-sizing: border-box;
+    padding: 8%;
+    background: transparent;
+    object-fit: contain;
+    mix-blend-mode: multiply;
+  }
+
+  .rd-wtb.rd-wtb--locator {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    padding: 0;
+    background: transparent;
+    border-radius: 0;
+  }
+{% endstylesheet %}
 
 {% schema %}
 {
