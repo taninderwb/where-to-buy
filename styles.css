@@ -548,10 +548,9 @@ h1 {
   border-top: 0;
 }
 .store-result-main {
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   overflow-wrap: anywhere;
-  display: flex;
-  justify-content: space-between;
   align-items: center;
   gap: 12px;
 }
@@ -584,9 +583,6 @@ h1 {
   margin-top: 7px !important;
   padding: 4px 7px;
   font-size: 10px;
-}
-.store-result-action {
-  flex: 0 0 auto;
 }
 .store-result .directions-link {
   display: inline-flex;
