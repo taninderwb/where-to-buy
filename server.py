@@ -96,6 +96,25 @@ def browser_suggestion(data):
 
 
 class Handler(SimpleHTTPRequestHandler):
+    def end_headers(self):
+        path = urlparse(self.path).path
+        if path in {'/api/products', '/api/stores', '/api/location/browser', '/api/location/ip-suggestion'}:
+            self.send_header('Vary', 'Origin')
+            origin = self.headers.get('Origin')
+            allowed = os.getenv('SHOPIFY_ORIGINS', 'https://casamendosa.ca,https://www.casamendosa.ca')
+            if origin and origin in {item.strip().rstrip('/') for item in allowed.split(',')}:
+                self.send_header('Access-Control-Allow-Origin', origin)
+                if self.command == 'OPTIONS':
+                    self.send_header('Access-Control-Allow-Methods', 'POST')
+                    self.send_header('Access-Control-Allow-Headers', 'Content-Type')
+        super().end_headers()
+
+    def do_OPTIONS(self):
+        if urlparse(self.path).path != '/api/location/browser':
+            return self.send_error(404)
+        self.send_response(204)
+        self.end_headers()
+
     def __init__(self,*args,**kwargs): super().__init__(*args,directory=str(ROOT),**kwargs)
     def json(self,status,data):
         body=json.dumps(data).encode(); self.send_response(status); self.send_header('Content-Type','application/json; charset=utf-8'); self.send_header('Content-Length',str(len(body))); self.send_header('Cache-Control','no-store'); self.end_headers(); self.wfile.write(body)

@@ -1,17 +1,18 @@
 // Casa Mendosa Store Locator POC
 // Product data loads on page initialization. Store lookups run only on submit.
-const productSelect = document.querySelector('#product');
-const message = document.querySelector('#message');
-const results = document.querySelector('#results');
-const description = document.querySelector('#product-description');
-const pageTitle = document.querySelector('#page-title');
-const heroImage = document.querySelector('#hero-image');
-const fsaInput = document.querySelector('#fsa');
-const searchButton = document.querySelector('#search');
-const resultCount = document.querySelector('#result-count');
-const mapStatus = document.querySelector('#map-status');
+function mountLocator(root, base, L) {
+const productSelect = root.querySelector('#product');
+const message = root.querySelector('#message');
+const results = root.querySelector('#results');
+const description = root.querySelector('#product-description');
+const pageTitle = root.querySelector('#page-title');
+const heroImage = root.querySelector('#hero-image');
+const fsaInput = root.querySelector('#fsa');
+const searchButton = root.querySelector('#search');
+const resultCount = root.querySelector('#result-count');
+const mapStatus = root.querySelector('#map-status');
 const markers = new Map();
-let storeMap;
+let storeMap, markerIcon;
 
 const FSA_PATTERN = /^[A-Z][0-9][A-Z]$/;
 const DEFAULT_HANDLE = 'original-10-large-tortillas';
@@ -40,17 +41,18 @@ function mapNotice(text) {
 
 function initializeMap() {
     try {
-        if (!window.L || !document.querySelector('link[href$="/leaflet.css"]')?.sheet) {
+        if (!L || !root.querySelector('link[href$="/leaflet.css"]')?.sheet) {
             mapNotice('Map unavailable. Store search still works.');
             return;
         }
-        const map = L.map('store-map').setView([43.6187555, -79.5320147], 15);
+        const map = L.map(root.querySelector('#store-map')).setView([43.6187555, -79.5320147], 15);
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 19,
             attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         }).on('tileerror', () => mapNotice('Some map tiles are unavailable.'))
           .on('tileload', () => mapNotice(''))
           .addTo(map);
+        markerIcon = new L.Icon.Default({ imagePath: base + '/assets/leaflet/images/' });
         storeMap = map;
         if (window.ResizeObserver) {
             const observer = new ResizeObserver(() => map.invalidateSize({ pan: false }));
@@ -75,7 +77,7 @@ function renderMarkers() {
             line.textContent = card.querySelector(selector).textContent;
             popup.append(line);
         }
-        const marker = L.marker([latitude, longitude], { alt: card.querySelector('h4').textContent })
+        const marker = L.marker([latitude, longitude], { icon: markerIcon, alt: card.querySelector('h4').textContent })
             .addTo(storeMap).bindPopup(popup, { maxWidth: Math.min(190, storeMap.getSize().x - 64), maxHeight: 120 });
         markers.set(store_id, marker);
         marker.on('popupopen', () => {
@@ -121,15 +123,15 @@ function updateProduct(product) {
     pageTitle.textContent = product.title;
     description.textContent = product.description || 'Discover Casa Mendosa tortillas, made for meals worth sharing.';
     heroImage.alt = product.title + ' package';
-    heroImage.src = `/assets/products/${product.handle}.png`;
-    document.querySelector('#ingredients').textContent = ingredientText(product.ingredients);
-    document.querySelector('#nutrition').textContent =
+    heroImage.src = `${base}/assets/products/${product.handle}.png`;
+    root.querySelector('#ingredients').textContent = ingredientText(product.ingredients);
+    root.querySelector('#nutrition').textContent =
         product.nutritionFacts || product.nutrition || 'Nutrition information unavailable for this product.';
 }
 
 async function loadProducts() {
     try {
-        const response = await fetch('/api/products');
+        const response = await fetch(base + '/api/products');
         if (!response.ok) throw new Error('Could not load products. Refresh the page.');
         const data = await response.json();
         if (!Array.isArray(data)) throw new Error('The product catalogue response is invalid.');
@@ -204,7 +206,7 @@ async function findStores() {
     requestController = new AbortController();
     try {
         const params = new URLSearchParams({ sku, fsa });
-        const response = await fetch(`/api/stores?${params}`, { signal: requestController.signal });
+        const response = await fetch(`${base}/api/stores?${params}`, { signal: requestController.signal });
         const data = await response.json();
         if (!response.ok || data.error) {
             message.textContent = data.message || 'We could not complete this search.';
@@ -229,8 +231,8 @@ function invalidatePreviousSearch() {
     resetResults();
 }
 
-const locateButton = document.querySelector('#locate');
-const locationStatus = document.querySelector('#location-status');
+const locateButton = root.querySelector('#locate');
+const locationStatus = root.querySelector('#location-status');
 // Any edit, even clearing the field, retires earlier suggestions.
 let locationRevision = 0;
 
@@ -241,7 +243,7 @@ async function requestSuggestion(source, revision, coordinates) {
         options.headers = { 'Content-Type': 'application/json' };
         options.body = JSON.stringify(coordinates);
     }
-    const response = await fetch('/api/location/' + source, options);
+    const response = await fetch(base + '/api/location/' + source, options);
     const data = await response.json();
     if (revision !== locationRevision || (source === 'ip-suggestion' && fsaInput.value)) return;
     if (!response.ok || data.status !== 'suggested' || !FSA_PATTERN.test(data.fsa)) {
@@ -327,3 +329,24 @@ function initialize() {
 }
 
 initialize();
+}
+
+if (document.currentScript?.hasAttribute('data-shopify-locator')) {
+    const leaflet = window.L?.noConflict();
+    if (!customElements.get('casa-store-locator')) {
+        customElements.define('casa-store-locator', class extends HTMLElement {
+            connectedCallback() {
+                if (this.shadowRoot) return;
+                const root = this.attachShadow({ mode: 'open' });
+                root.append(this.querySelector('template').content.cloneNode(true));
+                const styles = [...root.querySelectorAll('link[rel="stylesheet"]')];
+                Promise.all(styles.map(link => new Promise(resolve => {
+                    if (link.sheet) return resolve();
+                    link.onload = link.onerror = resolve;
+                }))).then(() => mountLocator(root, this.dataset.base, leaflet));
+            }
+        });
+    }
+} else {
+    mountLocator(document, '', window.L);
+}

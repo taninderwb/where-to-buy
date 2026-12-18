@@ -1,0 +1,66 @@
+{% assign locator_base = 'https://where-to-buy.onrender.com' %}
+<casa-store-locator data-base="{{ locator_base }}">
+  <template>
+    <link rel="stylesheet" href="{{ locator_base }}/assets/leaflet/leaflet.css">
+    <link rel="stylesheet" href="{{ locator_base }}/styles.css">
+    <section class="product-layout" aria-labelledby="page-title">
+      <div class="product-visual" id="product-visual">
+        <img id="hero-image" src="{{ locator_base }}/assets/products/original-10-large-tortillas.png" alt="Original 10 Large Tortillas package">
+      </div>
+
+      <div class="product-details">
+        <p class="kicker">CASA MENDOSA® · OUR PRODUCTS</p>
+        <h1 id="page-title">Find your favourite tortillas</h1>
+        <p class="product-description" id="product-description">Soft Flour Tortillas. Triple Baked. No Artificial Flavours or Colours.</p>
+        <section class="product-info">
+          <h2>Ingredients</h2>
+          <p id="ingredients">Ingredients unavailable for this product.</p>
+        </section>
+        <section class="product-info">
+          <h2>Nutrition Facts</h2>
+          <p id="nutrition">Nutrition information unavailable for this product.</p>
+        </section>
+
+        <section class="locator" id="find-in-store" aria-labelledby="locator-title">
+          <h2 id="locator-title">Find in store</h2>
+          <div class="search-controls">
+            <div>
+              <label for="product">Select a product</label>
+              <select id="product"><option value="">Loading products&hellip;</option></select>
+            </div>
+            <div>
+              <label for="fsa">Postal code</label>
+              <input id="fsa" maxlength="3" autocomplete="postal-code" autocapitalize="characters" placeholder="L5N">
+            </div>
+            <button id="locate" type="button">Locate Me</button>
+            <button id="search" type="button">Find stores <span aria-hidden="true">&rarr;</span></button>
+          </div>
+          <p id="location-status" role="status"></p>
+          <p id="message" role="status" aria-live="polite">Select a product and enter your postal code area to get started.</p>
+          <section class="locator-widget" aria-label="Nearby stores">
+            <div class="map-panel">
+              <div id="store-map" role="region" aria-label="Nearby store map"></div>
+              <span id="map-status" role="status" hidden></span>
+            </div>
+            <div class="store-panel">
+              <div class="store-panel-heading"><div><span class="store-panel-eyebrow">NEAR YOU</span><h3>Stores that carry it</h3></div><span id="result-count" class="result-count" aria-live="polite">0 stores</span></div>
+              <div id="results" class="store-results-list" aria-live="polite" aria-label="Nearby store results" tabindex="0"><p class="results-empty">Your nearby stores will appear here after you search.</p></div>
+            </div>
+          </section>
+        </section>
+        <p class="demo-note">Store results in this proof of concept are sample data and do not represent live inventory.</p>
+      </div>
+    </section>
+  </template>
+  <p>Loading store locator&hellip;</p>
+</casa-store-locator>
+<script defer src="{{ locator_base }}/assets/leaflet/leaflet.js"></script>
+<script defer data-shopify-locator src="{{ locator_base }}/app.js"></script>
+{% schema %}
+{
+  "name": "Casa store locator",
+  "limit": 1,
+  "enabled_on": { "templates": ["page"] },
+  "presets": [{ "name": "Casa store locator" }]
+}
+{% endschema %}

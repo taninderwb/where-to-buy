@@ -1,0 +1,37 @@
+{
+  "sections": {
+    "rd_hero": {
+      "type": "rd-page-hero",
+      "settings": {
+        "heading": "",
+        "eyebrow": "",
+        "text": "",
+        "button_link": "",
+        "button_label": "",
+        "layout": "split",
+        "scheme": "red"
+      }
+    },
+    "rd_wtb": {
+      "type": "casa-store-locator",
+      "settings": {}
+    },
+    "rd_claims": {
+      "type": "rd-claims-strip",
+      "settings": {
+        "claims": [
+          "since-1951",
+          "canadian-grains",
+          "natural-sourdough",
+          "brick-oven",
+          "no-added-sugar",
+          "made-in-canada"
+        ],
+        "background_color": "#F5EBDC",
+        "text_color": "#5C3A21",
+        "speed": 40
+      }
+    }
+  },
+  "order": ["rd_hero", "rd_wtb", "rd_claims"]
+}
